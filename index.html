@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f5f2">
+<meta name="theme-color" content="#101210">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Workout Challenge">
 <title>Workout Challenge</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=0.2.0">
+<link rel="stylesheet" href="style.css?v=0.3.0">
 </head>
 <body>
 <main>
 <div id="dev-banner" class="dev-banner" hidden>DEVELOPMENT · Separate test environment</div>
 <header class="header">
-  <a href="./" class="brand" aria-label="Workout Challenge home"><span class="mark" aria-hidden="true">✓</span><span>Workout Challenge<small>FRIENDS FITNESS CHALLENGE</small></span></a>
+  <a href="./" class="brand" aria-label="Workout Challenge home"><span class="mark" aria-hidden="true">✓</span><span>Workout<span class="brand-accent"> Challenge</span></span></a>
   <div class="header-right"><span id="sync" role="status" aria-live="polite"></span><button id="settings-btn" class="secondary" hidden>Settings</button></div>
 </header>
 <section id="setup" class="panel" hidden>
@@ -39,25 +40,28 @@
   </div>
 </section>
 <div id="app" hidden>
-  <section class="welcome"><div><h1 id="welcome">Your challenge</h1><p>Four goals. Seven days. 28 points.</p></div><div class="week-controls" aria-label="Week navigation"><button id="prev" aria-label="Previous week">‹</button><strong id="week-label"></strong><button id="next" aria-label="Next week">›</button><button id="current" class="secondary">This week</button></div></section>
-  <nav class="tabs" aria-label="Challenge navigation"><button data-page="tracker" aria-pressed="true" class="active">My week</button><button data-page="leaderboard" aria-pressed="false">Leaderboard</button></nav>
+  <section class="welcome"><div><h1 id="welcome">Your challenge</h1><p>Four goals. Seven days. 28 points.</p></div></section>
+  <nav class="tabs" aria-label="Challenge navigation"><button data-page="tracker" aria-pressed="true" class="active">Check-in</button><button data-page="leaderboard" aria-pressed="false">Leaderboard</button></nav>
+  <div class="date-nav" aria-label="Date navigation"><button id="prev" aria-label="Previous day">‹</button><div class="date-center"><strong id="week-label"></strong><span id="period-detail"></span></div><button id="next" aria-label="Next day">›</button><button id="current" class="secondary">Today</button></div>
   <section id="tracker" class="page">
     <div class="summary">
-      <article class="panel score-card"><span class="muted">Your weekly score</span><div class="score"><strong id="score">0</strong><span>/ 28 pts</span></div><div class="progress" role="progressbar" aria-label="Weekly goal completion" aria-valuemin="0" aria-valuemax="28" aria-valuenow="0"><div id="progress-fill"></div></div></article>
-      <article class="panel rank-card"><span class="muted">Your current rank</span><div class="score"><strong id="rank">—</strong></div><span id="rank-detail" class="muted"></span></article>
+      <article class="panel score-card"><div class="score-top"><span class="muted">Weekly points</span><span id="completion-text" class="completion-text">0%</span></div><div class="score"><strong id="score">0</strong><span>/ 28</span></div><div class="progress" role="progressbar" aria-label="Weekly goal completion" aria-valuemin="0" aria-valuemax="28" aria-valuenow="0"><div id="progress-fill"></div></div></article>
+      <article class="panel rank-card"><span class="muted">Current rank</span><div class="score"><strong id="rank">—</strong></div><span id="rank-detail" class="muted"></span></article>
     </div>
-    <section class="panel tracker-panel"><h2>Weekly check-in</h2><p>Check off each goal you completed. Changes save automatically.</p>
-      <div class="table-scroll"><table id="goal-table"><caption class="sr-only">Daily challenge goals</caption><thead id="goal-head"></thead><tbody id="goal-body"></tbody><tfoot id="goal-foot"></tfoot></table></div>
-      <p class="mobile-hint muted">Swipe horizontally to see the full week.</p><p id="save-message" class="muted" role="status" aria-live="polite"></p>
+    <section class="panel tracker-panel">
+      <div id="week-strip" class="week-strip" aria-label="Days of selected week"></div>
+      <div class="section-heading"><div><h2>Daily goals</h2><p id="selected-day-note">Check off each goal you've completed.</p></div><span id="daily-points" class="daily-points">0 / 4</span></div>
+      <div id="day-checklist" class="day-checklist" aria-label="Daily challenge goals"></div>
+      <p id="save-message" class="save-message" role="status" aria-live="polite"></p>
     </section>
   </section>
   <section id="leaderboard" class="page" hidden>
-    <div class="panel leaderboard-panel"><h2>Weekly leaderboard</h2><p id="leaderboard-subtitle">Live scores for the selected week.</p><div id="podium" class="podium"></div><div id="ranking-list" class="rank-list"></div><p id="leaderboard-status" class="muted" role="status"></p></div>
+    <div class="panel leaderboard-panel"><div class="section-heading"><div><h2>Weekly leaderboard</h2><p id="leaderboard-subtitle">Live scores for the selected week.</p></div></div><div id="podium" class="podium"></div><div id="ranking-list" class="rank-list"></div><p id="leaderboard-status" class="muted" role="status"></p></div>
   </section>
 </div>
-<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.2.0</span></footer>
+<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.3.0</span></footer>
 </main>
 <dialog id="settings"><form id="profile-form"><div class="dialog-heading"><h2>Settings</h2><button class="text-button" id="close-settings" type="button">Close</button></div><div class="profile-preview" id="profile-preview"></div><label>Display name<input id="display-name" maxlength="80" required autocomplete="name"></label><label>Profile picture<input id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="remove-avatar" class="text-button" type="button">Remove picture</button><p class="muted">Your name and picture are visible to invited competitors.</p><button class="primary" id="profile-save" type="submit">Save profile</button><p id="profile-status" role="status" aria-live="polite"></p><hr><p id="account-email"></p><button class="secondary" id="account-reset" type="button">Reset password</button><button class="text-button" id="sign-out" type="button">Sign out</button><section id="organizer-panel" hidden><hr><h3>Organizer</h3><p class="muted">Share your invitation code to let verified friends join. Rotating the code does not remove existing competitors.</p><div class="invite-code-display"><code id="organizer-code">Not generated</code><button type="button" class="secondary" id="copy-code" disabled>Copy</button></div><button type="button" class="primary" id="rotate-code">Generate invitation code</button><p id="organizer-status" role="status" aria-live="polite"></p><div class="organizer-heading"><h3>Competitors</h3><button type="button" class="secondary" id="refresh-members">Refresh</button></div><div id="member-list"></div></section></form></dialog>
 <noscript>Enable JavaScript to use the challenge.</noscript>
-<script type="module" src="app.js?v=0.2.0"></script>
+<script type="module" src="app.js?v=0.3.0"></script>
 </body></html>

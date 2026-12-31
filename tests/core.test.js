@@ -22,3 +22,14 @@ test('suspended profiles are excluded from rankings, legacy profiles remain',()=
  const profiles=[{id:'a',name:'Alex',active:false},{id:'b',name:'Blair',active:true},{id:'c',name:'Casey'}];
  assert.deepEqual(rankProfiles(activeProfiles(profiles),{a:28,b:12,c:0}).map(p=>p.id),['b','c']);
 });
+
+import {dayLabel,dayIndex,latestSelectableDay} from '../core.js';
+test('daily view maps the selected date to its four goals across week boundaries',()=>{
+ assert.equal(dayIndex('2026-12-28','2026-12-28'),0);
+ assert.equal(dayIndex('2026-12-28','2027-01-03'),6);
+ assert.equal(dayIndex('2026-12-28','2027-01-04'),-1);
+ assert.equal(latestSelectableDay('2026-12-31'),'2027-01-03');
+ assert.equal(dayLabel('2026-12-31'),'Thursday, Dec 31');
+ const checks=blankWeek();checks[dayIndex('2026-12-28','2026-12-31')*4+1]=true;
+ assert.equal(points(checks.slice(12,16)),1);assert.equal(points(checks),1);
+});

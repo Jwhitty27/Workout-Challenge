@@ -1,4 +1,4 @@
-# Workout Challenge — v0.2.0
+# Workout Challenge — v0.3.0
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, and at least seven hours of sleep. One point per completed checkbox, 4 per day, maximum 28 per week.
 
@@ -6,7 +6,7 @@ Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following
 
 - Static responsive HTML/CSS/JavaScript, like Billable. No bundler or runtime server.
 - Monday–Sunday challenge weeks use America/Los_Angeles for consistency across competitors; prior weeks can be viewed and edited, future days cannot be checked off in the interface.
-- Personal weekly tracker, live leaderboard with top-three podium and remaining competitors. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
+- Daily check-in with date arrows and seven-day selector, weekly scores and a live leaderboard with top-three podium and remaining competitors. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
 - Firebase email/password registration, verified email, password reset, shared invitation code, organizer controls, editable name and profile picture.
 - Profile photos are center-cropped to 192×192 JPEG on the device and capped at 100 KB in Firestore. This avoids requiring Cloud Storage or a separate bucket; images are visible to invited competitors.
 - A DEV-only demo includes fictional competitors and local check-ins; no demo data is sent to Firebase.
@@ -58,7 +58,7 @@ For each repository, enable Settings → Pages → Deploy from a branch → main
 - Production: https://jwhitty27.github.io/Workout-Challenge/
 - DEV: https://jwhitty27.github.io/Workout-Challenge-Dev/
 
-The URLs above are intended deployment destinations, not confirmation that Pages has been enabled. In local testing use `python3 -m http.server 8000` then open `http://localhost:8000/`. When no DEV Firebase config exists, select Try demo. You can add the Pages app to a phone home screen; standalone metadata is included, but offline operation is not supported.
+The URLs above are intended deployment destinations, not confirmation that Pages has been enabled. In local testing use `python3 -m http.server 8000` then open `http://localhost:8000/`. The DEV-only appearance preview is available via ?preview=1 and skips Firebase initialization entirely; it uses fictional competitors and separate local demo data. Production ignores this query. When no DEV Firebase config exists, select Try demo. You can add the Pages app to a phone home screen; standalone metadata is included, but offline operation is not supported.
 
 ## Verification
 
@@ -67,7 +67,7 @@ npm run check
 npm test
 ```
 
-Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection, code generation and normalization, suspended profile filtering. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
+Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection, code generation and normalization, suspended profile filtering, and daily date/index selection across week boundaries. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
 
 
 ### Required DEV security acceptance checks (after rules publication)
@@ -81,3 +81,8 @@ Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pa
 7. Test code copy, mobile settings, leaderboard hiding and restoration, multi-device refresh and sign-out.
 
 These checks must be run against published DEV rules or the Firestore emulator. Local unit tests do not compile or exercise Firebase Security Rules.
+
+
+## v0.3.0 appearance refresh
+
+Dark athletic design with high-contrast lime accents, mobile-first single-day check-ins, date arrows across week boundaries, tappable seven-day strip, weekly progress card, and ranked podium. Tabs retain distinct date navigation: daily arrows on Check-in and weekly arrows on Leaderboard. Future days can be viewed up to the end of the current week, but cannot be checked off. The active day starts on today and advances on a date rollover when the previous day was selected. Data schema, security rules, login, invitations, sync and points calculations are unchanged.

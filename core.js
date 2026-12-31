@@ -33,3 +33,8 @@ export function normalizeInvite(value){return String(value??'').trim().replace(/
 export function validInvite(value){return new RegExp('^['+INVITE_ALPHABET+']{24}$').test(value)}
 export function generateInvite(random=globalThis.crypto){const bytes=new Uint8Array(24);random.getRandomValues(bytes);return Array.from(bytes,b=>INVITE_ALPHABET[b&31]).join('')}
 export const activeProfiles=profiles=>profiles.filter(p=>p.active!==false);
+
+// Calendar helpers for the daily view. UTC formats the already-Pacific date key.
+export function dayLabel(key){return new Date(key+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'})}
+export function dayIndex(week,key){return Array.from({length:7},(_,i)=>addDays(week,i)).indexOf(key)}
+export function latestSelectableDay(today=dateKey()){return addDays(weekStart(today),6)}
