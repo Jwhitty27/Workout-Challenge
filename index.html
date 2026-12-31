@@ -9,7 +9,7 @@
 <title>Workout Challenge</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=0.1.1">
+<link rel="stylesheet" href="style.css?v=0.2.0">
 </head>
 <body>
 <main>
@@ -33,7 +33,10 @@
     <div class="auth-actions"><button id="auth-mode" type="button" class="text-button">Create account</button><button id="reset" type="button" class="text-button">Forgot password?</button></div>
   </form>
   <div id="verify-actions" hidden><button id="verify-refresh" class="primary">I've verified my email</button><button id="verify-resend" class="secondary">Resend verification email</button><button id="verify-out" class="text-button">Sign out</button></div>
-  <div id="invite-actions" hidden><button class="secondary" id="invite-refresh">Check access again</button><button class="text-button" id="invite-out">Sign out</button></div>
+  <div id="invite-actions" hidden>
+    <form id="join-form"><label>Invitation code<input id="invite-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label><button class="primary" id="join-submit" type="submit">Join challenge</button></form>
+    <button class="secondary" id="invite-refresh">Check access again</button><button class="text-button" id="invite-out">Sign out</button>
+  </div>
 </section>
 <div id="app" hidden>
   <section class="welcome"><div><h1 id="welcome">Your challenge</h1><p>Four goals. Seven days. 28 points.</p></div><div class="week-controls" aria-label="Week navigation"><button id="prev" aria-label="Previous week">‹</button><strong id="week-label"></strong><button id="next" aria-label="Next week">›</button><button id="current" class="secondary">This week</button></div></section>
@@ -52,9 +55,9 @@
     <div class="panel leaderboard-panel"><h2>Weekly leaderboard</h2><p id="leaderboard-subtitle">Live scores for the selected week.</p><div id="podium" class="podium"></div><div id="ranking-list" class="rank-list"></div><p id="leaderboard-status" class="muted" role="status"></p></div>
   </section>
 </div>
-<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.1.1</span></footer>
+<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.2.0</span></footer>
 </main>
-<dialog id="settings"><form id="profile-form"><div class="dialog-heading"><h2>Settings</h2><button class="text-button" id="close-settings" type="button">Close</button></div><div class="profile-preview" id="profile-preview"></div><label>Display name<input id="display-name" maxlength="80" required autocomplete="name"></label><label>Profile picture<input id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="remove-avatar" class="text-button" type="button">Remove picture</button><p class="muted">Your name and picture are visible to invited competitors.</p><button class="primary" id="profile-save" type="submit">Save profile</button><p id="profile-status" role="status" aria-live="polite"></p><hr><p id="account-email"></p><button class="secondary" id="account-reset" type="button">Reset password</button><button class="text-button" id="sign-out" type="button">Sign out</button></form></dialog>
+<dialog id="settings"><form id="profile-form"><div class="dialog-heading"><h2>Settings</h2><button class="text-button" id="close-settings" type="button">Close</button></div><div class="profile-preview" id="profile-preview"></div><label>Display name<input id="display-name" maxlength="80" required autocomplete="name"></label><label>Profile picture<input id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="remove-avatar" class="text-button" type="button">Remove picture</button><p class="muted">Your name and picture are visible to invited competitors.</p><button class="primary" id="profile-save" type="submit">Save profile</button><p id="profile-status" role="status" aria-live="polite"></p><hr><p id="account-email"></p><button class="secondary" id="account-reset" type="button">Reset password</button><button class="text-button" id="sign-out" type="button">Sign out</button><section id="organizer-panel" hidden><hr><h3>Organizer</h3><p class="muted">Share your invitation code to let verified friends join. Rotating the code does not remove existing competitors.</p><div class="invite-code-display"><code id="organizer-code">Not generated</code><button type="button" class="secondary" id="copy-code" disabled>Copy</button></div><button type="button" class="primary" id="rotate-code">Generate invitation code</button><p id="organizer-status" role="status" aria-live="polite"></p><div class="organizer-heading"><h3>Competitors</h3><button type="button" class="secondary" id="refresh-members">Refresh</button></div><div id="member-list"></div></section></form></dialog>
 <noscript>Enable JavaScript to use the challenge.</noscript>
-<script type="module" src="app.js?v=0.1.1"></script>
+<script type="module" src="app.js?v=0.2.0"></script>
 </body></html>

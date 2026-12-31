@@ -1,4 +1,4 @@
-# Workout Challenge — v0.1.1
+# Workout Challenge — v0.2.0
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, and at least seven hours of sleep. One point per completed checkbox, 4 per day, maximum 28 per week.
 
@@ -7,7 +7,7 @@ Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following
 - Static responsive HTML/CSS/JavaScript, like Billable. No bundler or runtime server.
 - Monday–Sunday challenge weeks use America/Los_Angeles for consistency across competitors; prior weeks can be viewed and edited, future days cannot be checked off in the interface.
 - Personal weekly tracker, live leaderboard with top-three podium and remaining competitors. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
-- Firebase email/password registration, verified email, password reset, invitation gate, account settings, editable name and profile picture.
+- Firebase email/password registration, verified email, password reset, shared invitation code, organizer controls, editable name and profile picture.
 - Profile photos are center-cropped to 192×192 JPEG on the device and capped at 100 KB in Firestore. This avoids requiring Cloud Storage or a separate bucket; images are visible to invited competitors.
 - A DEV-only demo includes fictional competitors and local check-ins; no demo data is sent to Firebase.
 
@@ -33,20 +33,24 @@ Create **two new Firebase projects**, one for production and one for DEV. Do not
 2. Authentication → Sign-in method: enable Email/Password.
 3. Authentication → Settings → Authorized domains: add `jwhitty27.github.io`; add localhost for DEV if needed.
 4. Create Cloud Firestore in production mode. Publish the supplied `firestore.rules` under Rules (not open test-mode rules).
-5. In Firestore's data tab, create collection `invites`. For each approved friend, create a document whose ID exactly matches the verified Firebase Auth email (normally lowercase). Add field `approved: true`. Access depends on the document's existence, which only the project administrator can create/delete through the console. Do not publish the invite list or friend emails in GitHub. No app client can create invites.
-6. Test DEV with at least two verified test accounts: registration, email verification, invitation rejection, sign-in, settings, photo upload, read/write own check-ins, score updates between devices, ties and week rollover. Then test cross-account access denial with the rules emulator/console before enabling production.
-7. Revoke access by deleting the invite document in the Firebase console. Existing scoreboard/profile records remain until an administrator removes or archives them; the revoked user loses authorization. Use separate test and production invitation lists.
+5. Bootstrap the first organizer once: in Firestore Data, create collection `admins` and a document whose ID exactly matches the verified Firebase Auth email (normally lowercase), with Boolean field `approved: true`. Organizers cannot be granted through the client; only the Firebase project administrator can create or revoke these records. Do not commit email addresses or real invitation codes to GitHub.
+6. Sign in to the app using that verified email, open Settings → Organizer, then select Generate invitation code. Share the generated 24-character code and app URL with friends. Friends create an account, verify email and enter the code once. Membership is persistent; code rotation invalidates the old code for new joins, not existing members. The shared code can be forwarded, so rotate it if it is leaked. Codes are randomly generated with 120 bits of entropy.
+7. From Settings → Organizer, suspend or restore a competitor. Suspended accounts lose challenge access and disappear from the displayed leaderboards; scores and profiles remain stored. Suspension is retained as a membership record rather than deleting it so the same account cannot rejoin with a valid code.
+8. Test DEV with at least two verified test accounts: organizer bootstrap, code creation, wrong-code rejection, correct-code enrollment, code rotation, access suspension/restoration, photo upload, own check-ins, cross-account denial and weekly scores across devices. Publish the updated Firestore rules before testing this app version. Do not send real friend invitations before the DEV tests have passed.
 
-The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. The DEV web configuration is registered; production is intentionally null until a separate project is supplied. Firebase console setup and invitations must be completed before live sign-in.
+The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. The DEV web configuration is registered; production is intentionally null until a separate project is supplied. Firebase console setup and organizer bootstrap must be completed before live enrollment.
 
 ### Firestore schema
 
-- `invites/{email}`: administrator-maintained membership; only that verified email can get its own invite, no client list/writes.
-- `profiles/{uid}`: display name and optional compressed avatar. Invited, verified users may read shared profiles; only owner may write.
+- `admins/{email}`: console-managed organizer grant; Boolean approved must be true. The verified owner may read their own grant, clients cannot write it.
+- `challenge/config`: current shared invitation code; organizer-only read/write. Never expose this document to unverified or ordinary users.
+- `members/{uid}`: verified email, active status and code used at enrollment (empty for legacy/bootstrap). Own-member get and organizer list/get only; other competitors cannot access email or membership records. Codes are submitted to rules for server-enforced admission. The stored code is private to the member who submitted it and organizers; rotating invalidates that code for future enrollments.
+- `invites/{email}`: legacy allowlist; an existing invited verified account automatically creates an active membership on next sign-in, preserving any old records. Once a membership exists, a legacy invite cannot bypass suspension. Keep legacy docs until migration is complete; do not create new email invites for this workflow.
+- `profiles/{uid}`: display name and optional compressed avatar plus an optional active flag (legacy profiles without the flag are treated as active). Verified active members may read profiles. Owners can edit only their display name and avatar. Organizer suspension/restoration updates membership and profile visibility atomically.
 - `weeks/{Monday YYYY-MM-DD}/entries/{uid}`: private 28-boolean check-in list (day-major order; four goals per day). Owner only.
 - `weeks/{Monday YYYY-MM-DD}/scores/{uid}`: shared integer 0–28. Owner may write only when private entries and score match in the same transaction. All invited verified users can read weekly scores.
 
-Rules validate fields and types, enforce invited verified accounts and owner-only changes to records, and compare the score against the entry using getAfter. No public reads. Users self-report habits; the app is not a proof-of-activity system. Date syntax is validated in rules, but the UI enforces Monday keys and prohibits future check-ins; neither is a server-side anti-cheat guarantee. Week and profile listeners are live, and check-in writes use transactions to avoid overwriting other checkbox updates from another device. Network is required; a failed transaction is shown to the user and must be retried. No persistent Firestore cache is configured.
+Rules validate fields and types, require verified active memberships, enforce code admission and organizer-only membership state changes, retain owner-only changes to check-in records, and compare the score against the entry using getAfter. No public reads. Suspended profiles and historical scores are retained and hidden by the app (not erased); active members with direct database access can still read shared historical scores and profiles. Users self-report habits; the app is not a proof-of-activity system. Date syntax is validated in rules, but the UI enforces Monday keys and prohibits future check-ins; neither is a server-side anti-cheat guarantee. Week and profile listeners are live, and check-in writes use transactions to avoid overwriting other checkbox updates from another device. Network is required; a failed transaction is shown to the user and must be retried. No persistent Firestore cache is configured.
 
 ## GitHub Pages
 
@@ -63,4 +67,17 @@ npm run check
 npm test
 ```
 
-Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
+Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection, code generation and normalization, suspended profile filtering. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
+
+
+### Required DEV security acceptance checks (after rules publication)
+
+1. A verified account without membership cannot read profiles/scores, list members or read the current code. An unverified account cannot join even with the correct code.
+2. Verified account + wrong or rotated code cannot create membership. Correct code can create only its own active membership, with its own verified email; no role or organizer metadata can be added.
+3. Ordinary member cannot write organizer config, list other member records, modify another member, change its own active flag or create an organizer grant.
+4. Organizer can generate/rotate code, list members and atomically suspend or restore another member. Suspended account cannot read or write challenge data or use the code to recreate membership. Restore preserves previous records.
+5. Other members cannot read another member's private check-ins or change their profile/score. Scores must equal check-in points; malformed/oversized avatars rejected.
+6. Existing legacy invite account automatically migrates; an already suspended legacy member cannot reactivate itself.
+7. Test code copy, mobile settings, leaderboard hiding and restoration, multi-device refresh and sign-out.
+
+These checks must be run against published DEV rules or the Firestore emulator. Local unit tests do not compile or exercise Firebase Security Rules.

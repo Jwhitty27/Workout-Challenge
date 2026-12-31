@@ -1,11 +1,11 @@
-import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek} from './core.js?v=0.1.1';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.1.1';
+import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite} from './core.js?v=0.2.0';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.2.0';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 const env=environment(),isDev=env==='development';
-const state={week:weekStart(),checks:blankWeek(),profiles:[],scores:{},user:null,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
-let signup=false,pendingAvatar='',profileBusy=false;
+const state={week:weekStart(),checks:blankWeek(),profiles:[],scores:{},user:null,admin:false,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
+let signup=false,pendingAvatar='',profileBusy=false,organizerBusy=false,organizerCode='',organizerEpoch=0;
 const safeAvatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const status=(s,error=false)=>{$('sync').textContent=s;$('sync').classList.toggle('error',error)};
 const msg=(id,s,error=false)=>{$(id).textContent=s;$(id).classList.toggle('error',error)};
@@ -13,7 +13,7 @@ const displayScreen=id=>{for(const k of ['setup','auth','app'])show(k,k===id);sh
 const unsubscribe=list=>{list.forEach(f=>f());list.length=0};
 function avatar(p){if(p?.avatar&&p.avatar.length<=100000&&safeAvatar.test(p.avatar)){const n=el('img','avatar');n.src=p.avatar;n.alt='';return n}return el('span','avatar',(p?.name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase())}
 function currentProfile(){return state.profiles.find(p=>p.id===state.user?.uid)||{name:state.user?.displayName||'Competitor',avatar:''}}
-function rankList(){return rankProfiles(state.profiles,state.scores)}
+function rankList(){return rankProfiles(activeProfiles(state.profiles),state.scores)}
 function render(){
  const today=dateKey(),currentWeek=weekStart(today);
  $('week-label').textContent=weekLabel(state.week);
@@ -83,22 +83,24 @@ async function toggle(index,value){
  }catch(e){console.error(e);if(epoch===state.weekEpoch){state.checks=old;msg('save-message','Could not save. Your previous score is unchanged; try again when connected.',true);status('Save failed',true)}}
  finally{if(epoch===state.weekEpoch){state.busy=false;render()}}
 }
-function cleanSession(){unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.checks=blankWeek();state.profiles=[];state.scores={};state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
+function cleanSession(){unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.admin=false;organizerEpoch++;organizerCode='';state.checks=blankWeek();state.profiles=[];state.scores={};state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
 function setAuthForms(mode,message){
- displayScreen('auth');show('auth-form',mode==='form');show('verify-actions',mode==='verify');show('invite-actions',mode==='invite');$('auth-title').textContent=mode==='verify'?'Verify your email':mode==='invite'?'Invitation required':signup?'Create an account':'Sign in';msg('auth-status',message);
+ displayScreen('auth');show('auth-form',mode==='form');show('verify-actions',mode==='verify');show('invite-actions',['invite','join','blocked','checking'].includes(mode));show('join-form',mode==='join');$('auth-title').textContent=mode==='verify'?'Verify your email':mode==='join'?'Join the challenge':mode==='blocked'?'Access suspended':mode==='invite'?'Access unavailable':mode==='checking'?'Checking access':signup?'Create an account':'Sign in';msg('auth-status',message);
 }
 async function authChanged(user){
  const epoch=++state.authEpoch;cleanSession();status('');
  if(!user){setAuthForms('form','Sign in to track your weekly progress.');return}
  if(!user.emailVerified){setAuthForms('verify','Check your inbox for the verification link, then return here.');return}
- setAuthForms('form','Checking your invitation…');show('auth-form',false);show('invite-actions',true);
+ setAuthForms('checking','Checking your invitation…');
  try{
-  if(!await state.cloud.invited(user)){if(epoch===state.authEpoch)setAuthForms('invite','Ask the challenge organizer to invite your verified email address.');return}
-  if(epoch!==state.authEpoch)return;
+  const access=await state.cloud.access(user);if(epoch!==state.authEpoch)return;
+  if(access.suspended){setAuthForms('blocked','Your challenge access has been suspended. Ask the organizer to restore it.');return}
+  if(!access.active){setAuthForms('join','Enter the invitation code from your organizer. Your email is visible only to organizers managing challenge access.');return}
   await state.cloud.ensureProfile(user);if(epoch!==state.authEpoch)return;
-  state.user=user;state.ready=true;state.week=weekStart();displayScreen('app');status('Connecting…');
+  state.user=user;state.admin=access.admin;state.ready=true;state.week=weekStart();displayScreen('app');status('Connecting…');
+  state.unsubs.push(state.cloud.watchMember(user.uid,active=>{if(epoch===state.authEpoch&&!active)authChanged(user)},e=>{if(epoch===state.authEpoch)listenError(e)}));
   state.unsubs.push(state.cloud.profiles(profiles=>{if(epoch!==state.authEpoch)return;state.profiles=profiles;state.profileLoaded=true;render()},e=>{if(epoch===state.authEpoch)listenError(e)}));setPage('tracker');loadWeek();
- }catch(e){console.error(e);if(epoch===state.authEpoch)setAuthForms('invite','Access could not be verified. Check your connection and contact the organizer if needed.')}
+ }catch(e){console.error(e);if(epoch===state.authEpoch)setAuthForms('invite','Access could not be verified. Check your connection and ask the organizer to confirm that the updated Firestore rules are published.')}
 }
 function setSignup(on){signup=on;show('signup-fields',on);for(const id of ['first','last'])$(id).required=on;$('auth-title').textContent=on?'Create an account':'Sign in';$('auth-submit').textContent=on?'Create account':'Sign in';$('auth-mode').textContent=on?'Already have an account?':'Create account';$('password').autocomplete=on?'new-password':'current-password'}
 async function authAction(action){try{await action()}catch(e){console.error(e);msg('auth-status','The request could not be completed. Check your details or try again.',true)}}
@@ -113,12 +115,20 @@ $('auth-mode').addEventListener('click',()=>setSignup(!signup));
 $('reset').addEventListener('click',()=>authAction(async()=>{const email=$('email').value.trim();if(!email){msg('auth-status','Enter your email address first.',true);return}await state.cloud.reset(email);msg('auth-status','If an account exists, a password reset email has been sent.')}));
 $('verify-refresh').addEventListener('click',()=>authAction(async()=>authChanged(await state.cloud.refresh())));
 $('invite-refresh').addEventListener('click',()=>authAction(async()=>authChanged(await state.cloud.refresh())));
+$('join-form').addEventListener('submit',async e=>{
+ e.preventDefault();const code=normalizeInvite($('invite-code').value);
+ if(!validInvite(code)){msg('auth-status','Enter the full 24-character invitation code.',true);return}
+ $('join-submit').disabled=true;
+ try{await state.cloud.join(code);$('invite-code').value='';await authChanged(await state.cloud.refresh())}
+ catch(e){console.error(e);msg('auth-status','Could not join. Check that the invitation code is current and your access has not been suspended.',true)}
+ finally{$('join-submit').disabled=false}
+});
 $('verify-resend').addEventListener('click',()=>authAction(async()=>{await state.cloud.resend();msg('auth-status','Verification email resent.')}));
 for(const id of ['verify-out','invite-out'])$(id).addEventListener('click',()=>authAction(()=>state.cloud.signOut()));
 $('prev').addEventListener('click',()=>chooseWeek(addDays(state.week,-7)));$('next').addEventListener('click',()=>chooseWeek(addDays(state.week,7)));$('current').addEventListener('click',()=>chooseWeek(weekStart()));
 for(const button of document.querySelectorAll('[data-page]'))button.addEventListener('click',()=>setPage(button.dataset.page));
 function previewAvatar(name){$('profile-preview').replaceChildren(avatar({name,avatar:pendingAvatar}))}
-$('settings-btn').addEventListener('click',()=>{const p=currentProfile();pendingAvatar=p.avatar||'';$('display-name').value=p.name;$('avatar-input').value='';previewAvatar(p.name);$('account-email').textContent=state.demo?'Demo account':'Signed in as '+state.user.email;show('account-reset',!state.demo);msg('profile-status','');$('settings').showModal()});
+$('settings-btn').addEventListener('click',()=>{const p=currentProfile();pendingAvatar=p.avatar||'';$('display-name').value=p.name;$('avatar-input').value='';previewAvatar(p.name);$('account-email').textContent=state.demo?'Demo account':'Signed in as '+state.user.email;show('account-reset',!state.demo);show('organizer-panel',state.admin&&!state.demo);msg('profile-status','');$('settings').showModal();if(state.admin&&!state.demo)loadOrganizer()});
 $('display-name').addEventListener('input',()=>previewAvatar($('display-name').value));
 $('close-settings').addEventListener('click',()=>{if(!profileBusy)$('settings').close()});
 $('remove-avatar').addEventListener('click',()=>{pendingAvatar='';$('avatar-input').value='';previewAvatar($('display-name').value)});
@@ -134,8 +144,45 @@ $('profile-form').addEventListener('submit',async e=>{
  catch(e){console.error(e);msg('profile-status','Could not save your profile. Try again when connected.',true)}
  finally{profileBusy=false;$('profile-save').disabled=false}
 });
+async function loadOrganizer(){
+ if(!state.admin||state.demo||organizerBusy)return;const epoch=++organizerEpoch;
+ organizerBusy=true;$('refresh-members').disabled=true;$('rotate-code').disabled=true;$('copy-code').disabled=true;msg('organizer-status','Loading organizer settings…');
+ try{
+  const data=await state.cloud.organizerData();if(epoch!==organizerEpoch)return;
+  organizerCode=validInvite(data.code)?data.code:'';
+  $('organizer-code').textContent=organizerCode||'Not generated';
+  $('rotate-code').textContent=organizerCode?'Rotate invitation code':'Generate invitation code';
+  $('member-list').replaceChildren();
+  const members=data.members.sort((a,b)=>a.email.localeCompare(b.email));
+  for(const m of members){
+   const p=state.profiles.find(p=>p.id===m.id),row=el('div','member-row'),info=el('div','member-info');
+   info.append(el('strong','',p?.name||'Pending profile'),el('span','muted',m.email),el('span','muted',m.active?'Active':'Suspended'));
+   const button=el('button','secondary',m.active?'Suspend':'Restore');button.type='button';button.disabled=m.id===state.user.uid;
+   button.addEventListener('click',async()=>{
+    if(organizerBusy||!state.admin)return;
+    if(m.active&&!confirm('Suspend this competitor? They will lose access and disappear from leaderboards. Their recorded history will be retained.'))return;
+    organizerBusy=true;button.disabled=true;
+    try{await state.cloud.setMemberActive(m.id,!m.active);organizerBusy=false;await loadOrganizer();msg('organizer-status','Access updated.')}
+    catch(e){console.error(e);msg('organizer-status','Could not update access. Please try again.',true)}
+    finally{organizerBusy=false;button.disabled=false}
+   });row.append(info,button);$('member-list').append(row)
+  }msg('organizer-status','');
+ }catch(e){console.error(e);msg('organizer-status','Could not load organizer settings. Verify your administrator record and Firestore rules.',true)}
+ finally{organizerBusy=false;if(epoch===organizerEpoch){$('refresh-members').disabled=false;$('rotate-code').disabled=false;$('copy-code').disabled=!organizerCode}}
+}
+$('refresh-members').addEventListener('click',loadOrganizer);
+$('rotate-code').addEventListener('click',async()=>{
+ if(!state.admin||organizerBusy)return;
+ if(organizerCode&&!confirm('Generate a new invitation code? The previous code will stop working for new members; existing members keep access.'))return;
+ organizerBusy=true;$('rotate-code').disabled=true;
+ try{await state.cloud.setCode(generateInvite());msg('organizer-status','Invitation code generated.')}
+ catch(e){console.error(e);msg('organizer-status','Could not generate the code. Check organizer access.',true);return}
+ finally{organizerBusy=false;$('rotate-code').disabled=false}
+ await loadOrganizer();
+});
+$('copy-code').addEventListener('click',async()=>{if(!organizerCode)return;try{await navigator.clipboard.writeText(organizerCode);msg('organizer-status','Invitation code copied.')}catch(e){msg('organizer-status','Select and copy the invitation code above.')}});
 $('account-reset').addEventListener('click',async()=>{try{await state.cloud.reset(state.user.email);msg('profile-status','Password reset email sent.')}catch(e){msg('profile-status','Could not send password reset email.',true)}});
-$('sign-out').addEventListener('click',async()=>{if(state.busy||profileBusy)return;try{if(state.demo){state.demo=false;cleanSession();boot()}else await state.cloud.signOut()}catch(e){msg('profile-status','Could not sign out.',true)}});
+$('sign-out').addEventListener('click',async()=>{if(state.busy||profileBusy||organizerBusy)return;try{if(state.demo){state.demo=false;cleanSession();boot()}else await state.cloud.signOut()}catch(e){msg('profile-status','Could not sign out.',true)}});
 const prefix='workout-challenge-demo-v1:';
 function demoRead(key,fallback){try{return JSON.parse(localStorage.getItem(prefix+key))??fallback}catch{return fallback}}
 function demoWrite(key,data){localStorage.setItem(prefix+key,JSON.stringify(data))}
@@ -146,13 +193,13 @@ function startDemo(){
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.1.1'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.2.0'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.1.1');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.2.0');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
 setInterval(()=>{const today=dateKey();if(state.user&&today!==state.lastToday&&!state.busy){const wasCurrent=state.week===weekStart(state.lastToday);state.lastToday=today;if(wasCurrent&&state.week!==weekStart(today))chooseWeek(weekStart(today));else render()}},30000);

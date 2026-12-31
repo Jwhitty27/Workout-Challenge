@@ -8,3 +8,17 @@ test('Pacific date handles midnight boundaries and DST',()=>{assert.equal(dateKe
 test('leaderboard sorts scores, ties share rank, missing scores zero',()=>{let r=rankProfiles([{id:'a',name:'Alex'},{id:'b',name:'Blair'},{id:'c',name:'Casey'},{id:'d',name:'Devon'}],{a:18,b:28,c:18});assert.deepEqual(r.map(x=>[x.id,x.rank,x.points]),[['b',1,28],['a',2,18],['c',2,18],['d',4,0]])});
 test('unknown and out-of-range scores not accepted by calculations',()=>{assert.equal(rankProfiles([{id:'a',name:'Alex'}],{a:500})[0].points,0);assert.equal(points([true,0,false,1,'true']),1)});
 test('environment selection keeps production and dev separate',()=>{assert.equal(environment('jwhitty27.github.io','/Workout-Challenge/'),'production');assert.equal(environment('jwhitty27.github.io','/Workout-Challenge-Dev/'),'development');assert.equal(environment('localhost','/'),'development');assert.equal(environment('untrusted.example','/Workout-Challenge/','https:'),'unknown')});
+
+import {INVITE_ALPHABET,normalizeInvite,validInvite,generateInvite,activeProfiles} from '../core.js';
+test('invitation codes are 24 characters from 32 unambiguous symbols',()=>{
+ assert.equal(INVITE_ALPHABET.length,32);
+ const code=generateInvite({getRandomValues:b=>b.fill(255)});
+ assert.equal(code,'Z'.repeat(24));assert.equal(validInvite(code),true);
+ assert.equal(validInvite('ABC123'),false);assert.equal(validInvite('O'.repeat(24)),false);
+ assert.equal(normalizeInvite('  abcd-efgh  '),'ABCDEFGH');
+ const random=generateInvite();assert.equal(random.length,24);assert.equal(validInvite(random),true);
+});
+test('suspended profiles are excluded from rankings, legacy profiles remain',()=>{
+ const profiles=[{id:'a',name:'Alex',active:false},{id:'b',name:'Blair',active:true},{id:'c',name:'Casey'}];
+ assert.deepEqual(rankProfiles(activeProfiles(profiles),{a:28,b:12,c:0}).map(p=>p.id),['b','c']);
+});

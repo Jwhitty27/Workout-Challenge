@@ -26,3 +26,10 @@ export function rankProfiles(profiles,scores){
  return ordered.map((p,i)=>({...p,rank:i&&p.points===ordered[i-1].points?ordered.findIndex(x=>x.points===p.points)+1:i+1}));
 }
 export function isValidWeek(checks){return Array.isArray(checks)&&checks.length===MAX_POINTS&&checks.every(x=>typeof x==='boolean')}
+
+// 24 uniformly sampled characters from a 32-character alphabet (120 bits).
+export const INVITE_ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export function normalizeInvite(value){return String(value??'').trim().replace(/[\s-]/g,'').toUpperCase()}
+export function validInvite(value){return new RegExp('^['+INVITE_ALPHABET+']{24}$').test(value)}
+export function generateInvite(random=globalThis.crypto){const bytes=new Uint8Array(24);random.getRandomValues(bytes);return Array.from(bytes,b=>INVITE_ALPHABET[b&31]).join('')}
+export const activeProfiles=profiles=>profiles.filter(p=>p.active!==false);

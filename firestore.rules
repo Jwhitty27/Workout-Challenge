@@ -5,13 +5,37 @@ service cloud.firestore {
    return request.auth != null && request.auth.token.email_verified == true &&
       request.auth.token.email is string;
   }
-  function member() {
+  function admin() {
+   return verified() && exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) &&
+     get(/databases/$(database)/documents/admins/$(request.auth.token.email)).data.approved == true;
+  }
+  function legacyInvite() {
    return verified() && exists(/databases/$(database)/documents/invites/$(request.auth.token.email));
   }
+  function member() {
+   return verified() && exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
+     get(/databases/$(database)/documents/members/$(request.auth.uid)).data.active == true;
+  }
   function owner(uid) { return member() && request.auth.uid == uid; }
+  function validInviteCode(code) {
+   return code is string && code.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{24}$');
+  }
+  function validMember(d) {
+   return d.keys().hasOnly(['active','email','joinCode']) &&
+     d.keys().hasAll(['active','email','joinCode']) &&
+     d.active is bool && d.email is string && d.email.size() > 0 && d.email.size() <= 320 &&
+     d.joinCode is string && (d.joinCode == '' || validInviteCode(d.joinCode));
+  }
+  function permittedJoin(d) {
+   return ((admin() || legacyInvite()) && d.joinCode == '') ||
+     (validInviteCode(d.joinCode) &&
+      exists(/databases/$(database)/documents/challenge/config) &&
+      d.joinCode == get(/databases/$(database)/documents/challenge/config).data.code);
+  }
   function validWeek(week) { return week.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
   function validProfile(d) {
-   return d.keys().hasOnly(['name','avatar']) && d.keys().hasAll(['name','avatar']) &&
+   return d.keys().hasOnly(['name','avatar','active']) && d.keys().hasAll(['name','avatar']) &&
+     (!('active' in d) || d.active is bool) &&
      d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
      d.avatar is string && d.avatar.size() <= 100000 &&
      (d.avatar == '' || d.avatar.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
@@ -32,14 +56,39 @@ service cloud.firestore {
    return d.keys().hasOnly(['points']) && d.keys().hasAll(['points']) &&
     d.points is int && d.points >= 0 && d.points <= 28;
   }
+  match /admins/{email} {
+   allow get: if verified() && request.auth.token.email == email;
+  }
+  // Legacy invitations are used only for initial migration. A suspended
+  // membership cannot be recreated by the owner even with a legacy invite.
   match /invites/{email} {
    allow get: if verified() && request.auth.token.email == email;
-   allow list, write: if false;
+  }
+  match /challenge/config {
+   allow get: if admin();
+   allow create, update: if admin() && request.resource.data.keys().hasOnly(['code']) &&
+     request.resource.data.keys().hasAll(['code']) && validInviteCode(request.resource.data.code);
+  }
+  match /members/{uid} {
+   allow get: if (verified() && request.auth.uid == uid) || admin();
+   allow list: if admin();
+   allow create: if verified() && request.auth.uid == uid &&
+     validMember(request.resource.data) && request.resource.data.active == true &&
+     request.resource.data.email == request.auth.token.email && permittedJoin(request.resource.data);
+   allow update: if admin() && request.auth.uid != uid && validMember(request.resource.data) &&
+     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
+     (!exists(/databases/$(database)/documents/profiles/$(uid)) ||
+       getAfter(/databases/$(database)/documents/profiles/$(uid)).data.active == request.resource.data.active);
   }
   match /profiles/{uid} {
    allow read: if member();
-   allow create, update: if owner(uid) && validProfile(request.resource.data);
-   allow delete: if false;
+   allow create: if owner(uid) && validProfile(request.resource.data) &&
+     request.resource.data.active == true;
+   allow update: if validProfile(request.resource.data) &&
+     ((owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','avatar'])) ||
+      (admin() && request.auth.uid != uid &&
+       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
+       getAfter(/databases/$(database)/documents/members/$(uid)).data.active == request.resource.data.active));
   }
   match /weeks/{week}/entries/{uid} {
    allow get: if owner(uid);
@@ -47,7 +96,6 @@ service cloud.firestore {
    allow create, update: if owner(uid) && validWeek(week) && validEntry(request.resource.data) &&
      getAfter(/databases/$(database)/documents/weeks/$(week)/scores/$(uid)).data.points ==
      actualPoints(request.resource.data.checks);
-   allow delete: if false;
   }
   match /weeks/{week}/scores/{uid} {
    allow read: if member();
@@ -55,7 +103,6 @@ service cloud.firestore {
      validEntry(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data) &&
      request.resource.data.points ==
        actualPoints(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data.checks);
-   allow delete: if false;
   }
  }
 }
