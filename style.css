@@ -214,3 +214,54 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #9ba99
   .auth { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition: none !important; scroll-behavior: auto !important; } }
+
+/* v0.4 — two complementary leaderboard periods, compact enough for a phone. */
+.leaderboard-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: 12px; }
+.leaderboard-panel { padding: 17px; }
+.leaderboard-panel .section-heading { margin-bottom: 9px; }
+.leaderboard-panel .section-heading h2 { font-size: 19px; }
+.leaderboard-panel .section-heading p { margin-top: 4px; font-size: 12px; }
+.leaderboard-panel .podium { gap: 7px; margin: 16px 0 10px; }
+.leaderboard-panel .podium-card { gap: 6px; width: 33%; }
+.leaderboard-panel .podium-identity { gap: 5px; }
+.leaderboard-panel .podium-card .avatar { width: 43px; height: 43px; font-size: 14px; }
+.leaderboard-panel .podium-card.first .avatar { width: 52px; height: 52px; }
+.leaderboard-panel .podium-name { font-size: 13px; }
+.leaderboard-panel .podium-base { min-height: 52px; gap: 3px; padding: 6px 3px; border-radius: 9px 9px 4px 4px; }
+.leaderboard-panel .podium-card[data-rank="2"] .podium-base { min-height: 61px; }
+.leaderboard-panel .podium-card.first .podium-base { min-height: 76px; }
+.leaderboard-panel .podium-card[data-rank="3"] .podium-base { min-height: 52px; }
+.leaderboard-panel .podium-base .rank-number { font-size: 19px; }
+.leaderboard-panel .podium-points strong { font-size: 18px; }
+.leaderboard-panel .podium-points { font-size: 11px; }
+.leaderboard-panel .rank-row { min-height: 39px; padding: 5px 1px; gap: 8px; }
+.leaderboard-panel .rank-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.leaderboard-panel .rank-row .avatar { width: 28px; height: 28px; font-size: 11px; border-width: 1px; }
+.leaderboard-panel .rank-row .name { font-size: 13px; }
+.leaderboard-panel .rank-row .rank-number { font-size: 12px; min-width: 24px; }
+.leaderboard-panel .rank-row .points strong { font-size: 15px; }
+.leaderboard-panel .rank-row .points { font-size: 11px; }
+.alltime-row[data-rank="1"] .rank-number { color: var(--accent); }
+.alltime-row[data-rank="2"] .rank-number { color: #c4d1cb; }
+.alltime-row[data-rank="3"] .rank-number { color: #efc799; }
+#leaderboard-status:empty,#alltime-status:empty { display: none; }
+@media (max-width: 719px) {
+ .leaderboard-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+ .leaderboard-panel { padding: 13px; }
+ .leaderboard-panel .podium { margin-top: 11px; }
+ .leaderboard-panel .podium-card { max-width: 116px; }
+}
+@media (max-width: 480px) {
+ .goal-row { min-height: 53px; padding: 8px 11px; }
+ .goal-content { gap: 2px; }
+ .goal-row input[type="checkbox"] { width: 28px; height: 28px; }
+ .tracker-panel .week-strip { margin-bottom: 12px; }
+ .leaderboard-panel .section-heading h2 { font-size: 18px; }
+ .leaderboard-panel .section-heading p { font-size: 11px; }
+ .leaderboard-panel .podium-card .avatar { width: 37px; height: 37px; }
+ .leaderboard-panel .podium-card.first .avatar { width: 45px; height: 45px; }
+ .leaderboard-panel .podium-card.first .podium-base { min-height: 61px; }
+ .leaderboard-panel .podium-card[data-rank="2"] .podium-base { min-height: 51px; }
+ .leaderboard-panel .podium-card[data-rank="3"] .podium-base { min-height: 43px; }
+ .leaderboard-panel .rank-row { min-height: 35px; padding: 4px 1px; }
+}

@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,reload,getIdToken,updateProfile} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import {getFirestore,collection,doc,getDocFromServer,getDocsFromServer,onSnapshot,runTransaction,setDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {blankWeek,isValidWeek,points} from './core.js?v=0.3.0';
+import {getFirestore,collection,collectionGroup,doc,getDocFromServer,getDocsFromServer,onSnapshot,runTransaction,setDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {blankWeek,upgradeChecks,points,sumWeeklyScores} from './core.js?v=0.4.0';
 
 export function connect(config){
  const auth=getAuth(initializeApp(config)),db=getFirestore(auth.app);
@@ -56,13 +56,17 @@ export function connect(config){
   },
   profiles:(handler,error)=>onSnapshot(collection(db,'profiles'),s=>handler(s.docs.map(d=>({id:d.id,...d.data()}))),error),
   scores:(week,handler,error)=>onSnapshot(collection(db,'weeks',week,'scores'),s=>handler(Object.fromEntries(s.docs.map(d=>[d.id,d.data().points]))),error),
-  entry:(week,uid,handler,error)=>onSnapshot(recordRef(week,uid),{includeMetadataChanges:true},s=>handler(s.exists()?s.data().checks:blankWeek(),s.metadata.fromCache),error),
+  allScores:(handler,error)=>onSnapshot(collectionGroup(db,'scores'),{includeMetadataChanges:true},s=>{
+   const records=s.docs.map(d=>{const path=d.ref.path.split('/');return path.length===4&&path[0]==='weeks'&&path[2]==='scores'?{week:path[1],uid:d.id,points:d.data().points}:null}).filter(Boolean);
+   handler(sumWeeklyScores(records),s.metadata.fromCache);
+  },error),
+  entry:(week,uid,handler,error)=>onSnapshot(recordRef(week,uid),{includeMetadataChanges:true},s=>handler(s.exists()?upgradeChecks(s.data().checks):blankWeek(),s.metadata.fromCache),error),
   async check(week,index,value){
    const uid=me().uid;
    return runTransaction(db,async t=>{
     const record=recordRef(week,uid),snap=await t.get(record);
-    const checks=snap.exists()?snap.data().checks:blankWeek();
-    if(!isValidWeek(checks))throw Error('Unexpected week data.');
+    const checks=snap.exists()?upgradeChecks(snap.data().checks):blankWeek();
+    if(!checks)throw Error('Unexpected week data.');
     checks[index]=value;
     t.set(record,{checks});
     t.set(scoreRef(week,uid),{points:points(checks)});

@@ -42,19 +42,19 @@ service cloud.firestore {
   }
   function validEntry(d) {
    return d.keys().hasOnly(['checks']) && d.keys().hasAll(['checks']) &&
-    d.checks is list && d.checks.size() == 28 && d.checks.hasOnly([true,false]);
+    d.checks is list && d.checks.size() == 35 && d.checks.hasOnly([true,false]);
   }
   function dayPoints(c, i) {
    return (c[i] == true ? 1 : 0) + (c[i+1] == true ? 1 : 0) +
-    (c[i+2] == true ? 1 : 0) + (c[i+3] == true ? 1 : 0);
+    (c[i+2] == true ? 1 : 0) + (c[i+3] == true ? 1 : 0) + (c[i+4] == true ? 1 : 0);
   }
   function actualPoints(c) {
-   return dayPoints(c,0)+dayPoints(c,4)+dayPoints(c,8)+dayPoints(c,12)+
-     dayPoints(c,16)+dayPoints(c,20)+dayPoints(c,24);
+   return dayPoints(c,0)+dayPoints(c,5)+dayPoints(c,10)+dayPoints(c,15)+
+     dayPoints(c,20)+dayPoints(c,25)+dayPoints(c,30);
   }
   function validScore(d) {
    return d.keys().hasOnly(['points']) && d.keys().hasAll(['points']) &&
-    d.points is int && d.points >= 0 && d.points <= 28;
+    d.points is int && d.points >= 0 && d.points <= 35;
   }
   match /admins/{email} {
    allow get: if verified() && request.auth.token.email == email;
@@ -96,6 +96,10 @@ service cloud.firestore {
    allow create, update: if owner(uid) && validWeek(week) && validEntry(request.resource.data) &&
      getAfter(/databases/$(database)/documents/weeks/$(week)/scores/$(uid)).data.points ==
      actualPoints(request.resource.data.checks);
+  }
+  // Dedicated score collections contain only shared point totals. No group writes.
+  match /{path=**}/scores/{uid} {
+   allow list: if member();
   }
   match /weeks/{week}/scores/{uid} {
    allow read: if member();

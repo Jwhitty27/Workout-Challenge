@@ -1,10 +1,10 @@
-import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay} from './core.js?v=0.3.0';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.3.0';
+import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores} from './core.js?v=0.4.0';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.0';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 const env=environment(),isDev=env==='development';
-const state={week:weekStart(),day:dateKey(),checks:blankWeek(),profiles:[],scores:{},user:null,admin:false,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
+const state={week:weekStart(),day:dateKey(),checks:blankWeek(),profiles:[],scores:{},allTimeScores:{},allTimeLoaded:false,allTimeListening:false,allTimeError:'',user:null,admin:false,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
 let signup=false,pendingAvatar='',profileBusy=false,organizerBusy=false,organizerCode='',organizerEpoch=0;
 const safeAvatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const status=(s,error=false)=>{$('sync').textContent=s;$('sync').classList.toggle('error',error)};
@@ -25,7 +25,7 @@ function render(){
  const ranking=rankList(),myRank=ranking.find(p=>p.id===state.user?.uid);
  $('rank').textContent=state.scoreLoaded&&state.profileLoaded&&myRank?'#'+myRank.rank:'—';
  $('rank-detail').textContent=state.profileLoaded?ranking.length+' competitor'+(ranking.length===1?'':'s'):'Loading competitors…';
- renderTracker(today);renderLeaderboard(ranking);
+ renderTracker(today);renderLeaderboard(ranking);renderAllTime();
 }
 function renderNavigation(today=dateKey()){
  const daily=state.page==='tracker', currentWeek=weekStart(today);
@@ -43,20 +43,20 @@ function renderTracker(today){
  if(index<0){state.day=state.week;return render()}
  const strip=$('week-strip');strip.replaceChildren();
  for(let d=0;d<7;d++){
-  const date=addDays(state.week,d),count=points(state.checks.slice(d*4,d*4+4));
+  const date=addDays(state.week,d),count=points(state.checks.slice(d*GOALS_PER_DAY,(d+1)*GOALS_PER_DAY));
   const selected=date===state.day,button=el('button','week-day'+(selected?' selected':'')+(date===today?' is-today':'')+(date>today?' future':''));
-  button.type='button';button.disabled=state.busy;button.setAttribute('aria-label',dayLabel(date)+', '+count+' of 4 points');button.setAttribute('aria-pressed',String(selected));
-  button.append(el('span','day-abbr',DAYS[d]),el('strong','day-number',String(Number(date.slice(8)))),el('span','day-tally',state.entryLoaded?count+'/4':'—'));
+  button.type='button';button.disabled=state.busy;button.setAttribute('aria-label',dayLabel(date)+', '+count+' of '+GOALS_PER_DAY+' points');button.setAttribute('aria-pressed',String(selected));
+  button.append(el('span','day-abbr',DAYS[d]),el('strong','day-number',String(Number(date.slice(8)))),el('span','day-tally',state.entryLoaded?count+'/'+GOALS_PER_DAY:'—'));
   button.addEventListener('click',()=>chooseDate(date));strip.append(button)
  }
- const future=state.day>today, count=points(state.checks.slice(index*4,index*4+4));
- $('daily-points').textContent=state.entryLoaded?count+' / 4':'— / 4';
+ const future=state.day>today, count=points(state.checks.slice(index*GOALS_PER_DAY,(index+1)*GOALS_PER_DAY));
+ $('daily-points').textContent=state.entryLoaded?count+' / '+GOALS_PER_DAY:'— / '+GOALS_PER_DAY;
  $('selected-day-note').textContent=future?'Check-ins unlock on this day.':'Complete each goal for one point.';
- const labels=['Steps','Workout','Diet','Sleep'];
- const descriptions=['10,000 steps','40 minutes','Follow your personal diet','At least 7 hours'];
+ const labels=['Steps','Workout','Diet','Sleep','Water'];
+ const descriptions=['10,000 steps','40 minutes','Follow your personal diet','At least 7 hours','Meet your water goal'];
  const checklist=$('day-checklist');checklist.replaceChildren();
- for(let g=0;g<4;g++){
-  const i=index*4+g,checked=state.checks[i]===true;
+ for(let g=0;g<GOALS_PER_DAY;g++){
+  const i=index*GOALS_PER_DAY+g,checked=state.checks[i]===true;
   const label=el('label','goal-row'+(checked?' complete':'')+(future?' locked':''));
   const content=el('span','goal-content');content.append(el('strong','goal-title',labels[g]),el('span','goal-target',descriptions[g]));
   const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.disabled=!state.ready||state.busy||!state.entryLoaded||future;
@@ -76,19 +76,45 @@ function renderLeaderboard(ranking){
   const identity=el('div','podium-identity'),name=el('strong','podium-name',p.name);
   if(p.id===state.user?.uid)name.append(el('span','you','You'));
   identity.append(avatar(p),name);
-  const base=el('div','podium-base'),score=el('div','podium-points');score.append(el('strong','',String(p.points)),el('span','',' / 28'));
+  const base=el('div','podium-base'),score=el('div','podium-points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
   base.append(el('span','rank-number','#'+p.rank),score);card.append(identity,base);$('podium').append(card)
  }
  for(const p of ranking.slice(3)){
   const row=el('div','rank-row'),name=el('strong','name',p.name);if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
-  const score=el('span','points');score.append(el('strong','',String(p.points)),el('span','',' / 28'));
+  const score=el('span','points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
   row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);$('ranking-list').append(row)
  }
+}
+function renderAllTime(){
+ const list=$('alltime-list');list.replaceChildren();
+ if(state.allTimeError){msg('alltime-status',state.allTimeError,true);return}
+ if(!state.allTimeLoaded||!state.profileLoaded){msg('alltime-status','Loading all-time scores…');return}
+ const ranking=rankProfiles(activeProfiles(state.profiles),state.allTimeScores,Number.MAX_SAFE_INTEGER);
+ if(!ranking.length){msg('alltime-status','No competitors have joined yet.');return}
+ msg('alltime-status','');
+ for(const p of ranking){
+  const row=el('div','rank-row alltime-row'),name=el('strong','name',p.name),score=el('span','points');
+  row.dataset.rank=p.rank;if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
+  score.append(el('strong','',p.points.toLocaleString('en-US')),el('span','',' pts'));
+  row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);list.append(row)
+ }
+}
+function startAllTime(){
+ if(state.demo||!state.user||state.allTimeListening)return;
+ const epoch=state.authEpoch;state.allTimeListening=true;state.allTimeLoaded=false;state.allTimeError='';renderAllTime();
+ state.unsubs.push(state.cloud.allScores((scores,cache)=>{
+  if(epoch!==state.authEpoch)return;
+  if(cache)return;
+  state.allTimeScores=scores;state.allTimeLoaded=true;state.allTimeError='';renderAllTime()
+ },e=>{
+  if(epoch!==state.authEpoch)return;
+  console.error(e);state.allTimeListening=false;state.allTimeLoaded=false;state.allTimeError='Could not load all-time scores. Check your connection or ask the organizer to publish the updated rules.';renderAllTime()
+ }));
 }
 function setPage(page){
  state.page=page;
  for(const button of document.querySelectorAll('[data-page]')){let selected=button.dataset.page===page;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected))}
- show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');renderNavigation();
+ show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');renderNavigation();if(page==='leaderboard')startAllTime();
 }
 function listenError(error){
  console.error(error);state.ready=false;status('Sync error',true);msg('save-message','Could not load or save challenge data. Check your connection or access.',true);render();
@@ -116,7 +142,7 @@ function chooseWeek(key){
  state.day=key===weekStart()?dateKey():addDays(key,offset);state.week=key;loadWeek();
 }
 async function toggle(index,value){
- if(state.busy||!state.ready||!state.entryLoaded||addDays(state.week,Math.floor(index/4))>dateKey())return;
+ if(state.busy||!state.ready||!state.entryLoaded||addDays(state.week,Math.floor(index/GOALS_PER_DAY))>dateKey())return;
  state.busy=true;const epoch=state.weekEpoch,old=[...state.checks];state.checks[index]=value;status(state.demo?'Demo mode':'Saving…');render();
  try{
   if(state.demo){saveDemoWeek();state.scores[state.user.uid]=points(state.checks)}
@@ -125,7 +151,7 @@ async function toggle(index,value){
  }catch(e){console.error(e);if(epoch===state.weekEpoch){state.checks=old;msg('save-message','Could not save. Your previous score is unchanged; try again when connected.',true);status('Save failed',true)}}
  finally{if(epoch===state.weekEpoch){state.busy=false;render()}}
 }
-function cleanSession(){unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.admin=false;organizerEpoch++;organizerCode='';state.checks=blankWeek();state.profiles=[];state.scores={};state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
+function cleanSession(){unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.admin=false;organizerEpoch++;organizerCode='';state.checks=blankWeek();state.profiles=[];state.scores={};state.allTimeScores={};state.allTimeLoaded=false;state.allTimeListening=false;state.allTimeError='';state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
 function setAuthForms(mode,message){
  displayScreen('auth');show('auth-form',mode==='form');show('verify-actions',mode==='verify');show('invite-actions',['invite','join','blocked','checking'].includes(mode));show('join-form',mode==='join');$('auth-title').textContent=mode==='verify'?'Verify your email':mode==='join'?'Join the challenge':mode==='blocked'?'Access suspended':mode==='invite'?'Access unavailable':mode==='checking'?'Checking access':signup?'Create an account':'Sign in';msg('auth-status',message);
 }
@@ -230,21 +256,31 @@ $('sign-out').addEventListener('click',async()=>{if(state.busy||profileBusy||org
 const prefix='workout-challenge-demo-v1:';
 function demoRead(key,fallback){try{return JSON.parse(localStorage.getItem(prefix+key))??fallback}catch{return fallback}}
 function demoWrite(key,data){localStorage.setItem(prefix+key,JSON.stringify(data))}
-function loadDemoWeek(){state.checks=demoRead(state.week,blankWeek());if(!isValidWeek(state.checks))state.checks=blankWeek();state.scores=state.week===weekStart()?{demoA:18,demoB:15,demoC:12,demoD:8}:{};state.scores[state.user.uid]=points(state.checks);state.entryLoaded=true;state.scoreLoaded=true;render()}
-function saveDemoWeek(){demoWrite(state.week,state.checks)}
+function updateDemoAllTime(){
+ const records=[];
+ for(let i=0;i<localStorage.length;i++){
+  const key=localStorage.key(i);if(!key?.startsWith(prefix))continue;
+  const week=key.slice(prefix.length),checks=upgradeChecks(demoRead(week,null));
+  if(checks)records.push({week,uid:'demo',points:points(checks)})
+ }
+ const totals=sumWeeklyScores(records);
+ state.allTimeScores={demoA:462,demoB:435,demoC:390,demoD:315,...totals};state.allTimeLoaded=true;
+}
+function loadDemoWeek(){state.checks=upgradeChecks(demoRead(state.week,blankWeek()))||blankWeek();state.scores=state.week===weekStart()?{demoA:18,demoB:15,demoC:12,demoD:8}:{};state.scores[state.user.uid]=points(state.checks);state.entryLoaded=true;state.scoreLoaded=true;updateDemoAllTime();render()}
+function saveDemoWeek(){demoWrite(state.week,state.checks);updateDemoAllTime()}
 function startDemo(){
  if(!isDev)return;state.demo=true;state.user={uid:'demo',displayName:'You'};state.ready=true;state.profileLoaded=true;state.profiles=[{id:'demo',...demoRead('profile',{name:'You',avatar:''})},{id:'demoA',name:'Alex',avatar:''},{id:'demoB',name:'Jordan',avatar:''},{id:'demoC',name:'Casey',avatar:''},{id:'demoD',name:'Taylor',avatar:''}];state.week=weekStart();state.day=dateKey();displayScreen('app');status('Demo mode');$('footer-note').textContent='Demo · Fictional competitors · Local data only';setPage('tracker');loadWeek();
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.3.0'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.4.0'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
  if(isDev&&new URLSearchParams(location.search).get('preview')==='1'){startDemo();return}
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.3.0');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.4.0');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
 setInterval(()=>{const today=dateKey();if(state.user&&today!==state.lastToday&&!state.busy){const previous=state.lastToday,wasCurrent=state.week===weekStart(previous);state.lastToday=today;if((wasCurrent&&state.week!==weekStart(today))||state.day===previous)chooseDate(today);else render()}},30000);

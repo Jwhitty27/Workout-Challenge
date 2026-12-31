@@ -1,12 +1,12 @@
-# Workout Challenge — v0.3.0
+# Workout Challenge — v0.4.0
 
-Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, and at least seven hours of sleep. One point per completed checkbox, 4 per day, maximum 28 per week.
+Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, at least seven hours of sleep, and meeting your personal water goal. One point per completed checkbox, 5 per day, maximum 35 per week.
 
 ## Foundation
 
 - Static responsive HTML/CSS/JavaScript, like Billable. No bundler or runtime server.
 - Monday–Sunday challenge weeks use America/Los_Angeles for consistency across competitors; prior weeks can be viewed and edited, future days cannot be checked off in the interface.
-- Daily check-in with date arrows and seven-day selector, weekly scores and a live leaderboard with top-three podium and remaining competitors. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
+- Daily check-in with date arrows and seven-day selector, weekly scores and a weekly leaderboard with top-three podium and all-time leaderboard with lifetime point totals. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
 - Firebase email/password registration, verified email, password reset, shared invitation code, organizer controls, editable name and profile picture.
 - Profile photos are center-cropped to 192×192 JPEG on the device and capped at 100 KB in Firestore. This avoids requiring Cloud Storage or a separate bucket; images are visible to invited competitors.
 - A DEV-only demo includes fictional competitors and local check-ins; no demo data is sent to Firebase.
@@ -47,10 +47,10 @@ The app blocks unknown hosts and refuses identical production and development pr
 - `members/{uid}`: verified email, active status and code used at enrollment (empty for legacy/bootstrap). Own-member get and organizer list/get only; other competitors cannot access email or membership records. Codes are submitted to rules for server-enforced admission. The stored code is private to the member who submitted it and organizers; rotating invalidates that code for future enrollments.
 - `invites/{email}`: legacy allowlist; an existing invited verified account automatically creates an active membership on next sign-in, preserving any old records. Once a membership exists, a legacy invite cannot bypass suspension. Keep legacy docs until migration is complete; do not create new email invites for this workflow.
 - `profiles/{uid}`: display name and optional compressed avatar plus an optional active flag (legacy profiles without the flag are treated as active). Verified active members may read profiles. Owners can edit only their display name and avatar. Organizer suspension/restoration updates membership and profile visibility atomically.
-- `weeks/{Monday YYYY-MM-DD}/entries/{uid}`: private 28-boolean check-in list (day-major order; four goals per day). Owner only.
-- `weeks/{Monday YYYY-MM-DD}/scores/{uid}`: shared integer 0–28. Owner may write only when private entries and score match in the same transaction. All invited verified users can read weekly scores.
+- `weeks/{Monday YYYY-MM-DD}/entries/{uid}`: private 35-boolean check-in list (day-major order; five goals per day). Owner only. Prior 28-boolean documents remain readable and are upgraded in memory, then written as 35 Booleans on the first edit without moving or losing previous goals.
+- `weeks/{Monday YYYY-MM-DD}/scores/{uid}`: shared integer 0–35. Existing 0–28 scores remain valid. Owner may write only when private entries and score match in the same transaction. All invited verified active members can read weekly scores. A read-only collection-group query over score documents supplies lifetime totals; it does not read private check-ins.
 
-Rules validate fields and types, require verified active memberships, enforce code admission and organizer-only membership state changes, retain owner-only changes to check-in records, and compare the score against the entry using getAfter. No public reads. Suspended profiles and historical scores are retained and hidden by the app (not erased); active members with direct database access can still read shared historical scores and profiles. Users self-report habits; the app is not a proof-of-activity system. Date syntax is validated in rules, but the UI enforces Monday keys and prohibits future check-ins; neither is a server-side anti-cheat guarantee. Week and profile listeners are live, and check-in writes use transactions to avoid overwriting other checkbox updates from another device. Network is required; a failed transaction is shown to the user and must be retried. No persistent Firestore cache is configured.
+Rules validate fields and types, require verified active memberships, enforce code admission and organizer-only membership state changes, retain owner-only changes to check-in records, and compare the score against the entry using getAfter. No public reads. The all-time collection-group query is reserved for shared score totals and permitted only to verified active members. Suspended profiles and historical scores are retained and hidden by the app (not erased); active members with direct database access can still read shared historical scores and profiles. Users self-report habits; the app is not a proof-of-activity system. Date syntax is validated in rules, but the UI enforces Monday keys and prohibits future check-ins; neither is a server-side anti-cheat guarantee. Week and profile listeners are live, and check-in writes use transactions to avoid overwriting other checkbox updates from another device. Network is required; a failed transaction is shown to the user and must be retried. No persistent Firestore cache is configured.
 
 ## GitHub Pages
 
@@ -67,7 +67,7 @@ npm run check
 npm test
 ```
 
-Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection, code generation and normalization, suspended profile filtering, and daily date/index selection across week boundaries. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
+Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pacific daylight saving and cross-year date handling, rankings and ties, invalid scores, environment selection, code generation and normalization, suspended profile filtering, and daily date/index selection across week boundaries, lossless legacy migration, all-time score aggregation, and an entire 365-day year. Firebase live authentication, Firestore rules compilation/emulator tests, multi-device sync and GitHub Pages deployment require configured projects and hosting; those are not established by local unit tests.
 
 
 ### Required DEV security acceptance checks (after rules publication)
@@ -83,6 +83,15 @@ Unit tests cover checkbox scoring and validation, Monday–Sunday boundaries, Pa
 These checks must be run against published DEV rules or the Firestore emulator. Local unit tests do not compile or exercise Firebase Security Rules.
 
 
-## v0.3.0 appearance refresh
+## v0.4.0 appearance refresh
 
 Dark athletic design with high-contrast lime accents, mobile-first single-day check-ins, date arrows across week boundaries, tappable seven-day strip, weekly progress card, and ranked podium. Tabs retain distinct date navigation: daily arrows on Check-in and weekly arrows on Leaderboard. Future days can be viewed up to the end of the current week, but cannot be checked off. The active day starts on today and advances on a date rollover when the previous day was selected. Data schema, security rules, login, invitations, sync and points calculations are unchanged.
+
+
+## v0.4.0 Water goal and all-time leaderboard
+
+Water is the fifth goal each day ("Meet your water goal"); check-ins earn up to 5 points daily and 35 weekly. The weekly standings use the selected week. The all-time standings sum every weekly score ever entered, irrespective of week selection or calendar year, with an illustrative full-year maximum of 1,825 for 365 completed days. There is no automatic annual reset. User-defined water target only; the app does not prescribe intake.
+
+**Publish the v0.4.0 Firestore rules before logging new goals.** Old 28-Boolean check-in records are mapped to five goals/day by inserting an unchecked Water goal for each date; their existing scores are preserved. A transaction expands an old record when first edited, and server rules require 35-Boolean writes and matching scores. Cached older app versions cannot overwrite new 35-Boolean records with 28-Boolean writes. All-time totals use the existing week scores rather than an independently editable counter. The group listener starts on first leaderboard visit; it reads only shared score totals, not private daily goals. No account data, organizer settings or invite codes are migrated. The all-time scores reserve the collection ID `scores` for this purpose. A small group typically has about 53 weekly score documents per active competitor per year.
+
+Acceptance checks: after publishing, verify an existing score stays the same, Water increases both the selected-week and all-time totals by one point, unchecking reduces both, prior week navigation retains the cumulative total, and the two rankings exclude suspended accounts. If the all-time query returns an index error, follow Firebase's error link to create the required index; no composite filter/order is used. Live authenticated tests and rules compilation require the configured DEV Firebase project.
