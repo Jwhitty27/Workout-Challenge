@@ -1,7 +1,14 @@
 // Replace each null with its own Firebase web-app configuration from Project settings.
 // Firebase web configuration is public identifiers; never put service-account keys here.
 export const FIREBASE_CONFIG={
- production:null,
+ production:{
+   "apiKey": "AIzaSyD_SugD7oaXDzUV3YW2nlCY-SqYiqoOAXE",
+   "authDomain": "workout-challenge-5dc08.firebaseapp.com",
+   "projectId": "workout-challenge-5dc08",
+   "storageBucket": "workout-challenge-5dc08.firebasestorage.app",
+   "messagingSenderId": "681434013582",
+   "appId": "1:681434013582:web:ba68232e08d5885d138edf"
+ },
  development:{
   "apiKey": "AIzaSyAuDDR4uyWLz-kl8DpNmoDQaq4GWQUZx9w",
   "authDomain": "workout-challenge-dev.firebaseapp.com",

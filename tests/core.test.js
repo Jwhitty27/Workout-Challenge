@@ -134,3 +134,13 @@ test('only the visible Check-in screen locks the viewport; leaderboard and signe
  assert.equal(updateViewportMode(root,true,'tracker',reset),true);assert.equal(resets,3);
  assert.equal(updateViewportMode(root,false,'tracker',reset),false);assert.equal(resets,4);
 });
+
+
+import {FIREBASE_CONFIG} from '../firebase-config.js';
+test('production and development use separate registered Firebase projects',()=>{
+ for(const env of ['production','development']){
+  const cfg=FIREBASE_CONFIG[env];assert.ok(cfg?.projectId&&cfg.apiKey&&cfg.appId);assert.equal(cfg.authDomain,cfg.projectId+'.firebaseapp.com');
+ }
+ assert.notEqual(FIREBASE_CONFIG.production.projectId,FIREBASE_CONFIG.development.projectId);
+ assert.notEqual(FIREBASE_CONFIG.production.appId,FIREBASE_CONFIG.development.appId);
+});

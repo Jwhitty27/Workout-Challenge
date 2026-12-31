@@ -1,4 +1,4 @@
-# Workout Challenge — v0.4.0
+# Workout Challenge — v0.4.3
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, at least seven hours of sleep, and meeting your personal water goal. One point per completed checkbox, 5 per day, maximum 35 per week.
 
@@ -38,7 +38,7 @@ Create **two new Firebase projects**, one for production and one for DEV. Do not
 7. From Settings → Organizer, suspend or restore a competitor. Suspended accounts lose challenge access and disappear from the displayed leaderboards; scores and profiles remain stored. Suspension is retained as a membership record rather than deleting it so the same account cannot rejoin with a valid code.
 8. Test DEV with at least two verified test accounts: organizer bootstrap, code creation, wrong-code rejection, correct-code enrollment, code rotation, access suspension/restoration, photo upload, own check-ins, cross-account denial and weekly scores across devices. Publish the updated Firestore rules before testing this app version. Do not send real friend invitations before the DEV tests have passed.
 
-The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. The DEV web configuration is registered; production is intentionally null until a separate project is supplied. Firebase console setup and organizer bootstrap must be completed before live enrollment.
+The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. The production and DEV web configurations use distinct registered Firebase projects. The production site connects only to its own project; DEV connects only to the development project. Firebase console setup and organizer bootstrap must be completed before live enrollment.
 
 ### Firestore schema
 
