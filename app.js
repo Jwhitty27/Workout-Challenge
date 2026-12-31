@@ -1,5 +1,5 @@
-import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek} from './core.js?v=0.1.0';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.1.0';
+import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek} from './core.js?v=0.1.1';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.1.1';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
@@ -146,13 +146,13 @@ function startDemo(){
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.1.0'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.1.1'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.1.0');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.1.1');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
 setInterval(()=>{const today=dateKey();if(state.user&&today!==state.lastToday&&!state.busy){const wasCurrent=state.week===weekStart(state.lastToday);state.lastToday=today;if(wasCurrent&&state.week!==weekStart(today))chooseWeek(weekStart(today));else render()}},30000);

@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,reload,getIdToken,updateProfile} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,doc,getDocFromServer,onSnapshot,runTransaction,setDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {blankWeek,isValidWeek,points} from './core.js?v=0.1.0';
+import {blankWeek,isValidWeek,points} from './core.js?v=0.1.1';
 
 export function connect(config){
  const auth=getAuth(initializeApp(config)),db=getFirestore(auth.app);

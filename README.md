@@ -1,4 +1,4 @@
-# Workout Challenge — v0.1.0
+# Workout Challenge — v0.1.1
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, and at least seven hours of sleep. One point per completed checkbox, 4 per day, maximum 28 per week.
 
@@ -37,7 +37,7 @@ Create **two new Firebase projects**, one for production and one for DEV. Do not
 6. Test DEV with at least two verified test accounts: registration, email verification, invitation rejection, sign-in, settings, photo upload, read/write own check-ins, score updates between devices, ties and week rollover. Then test cross-account access denial with the rules emulator/console before enabling production.
 7. Revoke access by deleting the invite document in the Firebase console. Existing scoreboard/profile records remain until an administrator removes or archives them; the revoked user loses authorization. Use separate test and production invitation lists.
 
-The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. Configuration placeholders are intentionally null; the app shows a setup notice until valid values are provided.
+The app blocks unknown hosts and refuses identical production and development project IDs. Firebase Auth accounts do not sync between separate Firebase projects. The DEV web configuration is registered; production is intentionally null until a separate project is supplied. Firebase console setup and invitations must be completed before live sign-in.
 
 ### Firestore schema
 
