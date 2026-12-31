@@ -84,3 +84,14 @@ export function createWeekScoreFeed(subscribe,onChange=()=>{}){
  }
  return {get value(){return value},open,reset};
 }
+
+// Keep scroll locking scoped to the visible check-in screen and reset the
+// document position only when switching between locked and scrollable views.
+export function updateViewportMode(root,appVisible,page,resetScroll){
+ const locked=appVisible&&page==='tracker';
+ if(locked!==root.classList.contains('checkin-active')){
+  root.classList.toggle('checkin-active',locked);
+  resetScroll();
+ }
+ return locked;
+}

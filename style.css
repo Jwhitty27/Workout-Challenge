@@ -265,3 +265,80 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #9ba99
  .leaderboard-panel .podium-card[data-rank="3"] .podium-base { min-height: 43px; }
  .leaderboard-panel .rank-row { min-height: 35px; padding: 4px 1px; }
 }
+
+/* v0.4.3 — check-in is a single viewport; standings can grow and scroll.
+   The root is locked only while the check-in page is active. The tracker
+   itself can scroll as a safety fallback if accessibility sizing, an unusually
+   short viewport, or essential status feedback pushes content beyond its space. */
+html.checkin-active { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html.checkin-active body {
+ height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; overscroll-behavior: none;
+}
+.checkin-active main { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.checkin-active main > :not(#app) { flex-shrink: 0; }
+.checkin-active #app { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.checkin-active #app > :not(#tracker) { flex-shrink: 0; }
+.checkin-active #tracker { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; scrollbar-width: thin; }
+/* Save confirmation already appears in the header; keep its live-region
+   announcement without changing the height of the single-screen view. */
+.checkin-active .save-message:not(.error) { position: absolute; clip: rect(0,0,0,0); width: 1px; height: 1px; min-height: 0; overflow: hidden; margin: 0; }
+@media (max-height: 1000px) {
+ .checkin-active main { padding-block: 8px 9px; }
+ .checkin-active .dev-banner { padding: 4px 7px; margin-bottom: 3px; font-size: 10px; }
+ .checkin-active .header { padding-block: 4px 8px; }
+ .checkin-active .welcome { margin: 0 0 8px; }
+ .checkin-active .welcome h1 { font-size: clamp(25px, 5vw, 34px); }
+ .checkin-active .welcome p { font-size: 12px; margin-top: 2px; }
+ .checkin-active .tabs { padding: 3px; margin-bottom: 7px; }
+ .checkin-active .tabs button { min-height: 42px; padding-block: 7px; }
+ .checkin-active .date-nav { margin-bottom: 7px; }
+ .checkin-active .summary { gap: 7px; margin-bottom: 7px; }
+ .checkin-active .summary .panel { padding: 9px 12px; min-height: 0; }
+ .checkin-active .score { margin: 3px 0 3px; }
+ .checkin-active .score strong { font-size: 34px; }
+ .checkin-active .rank-card .score strong { font-size: 29px; }
+ .checkin-active .progress { height: 6px; margin-top: 6px; }
+ .checkin-active .tracker-panel { padding: 10px; }
+ .checkin-active .week-strip { gap: 4px; margin-bottom: 8px; }
+ .checkin-active .week-day { min-height: 49px; gap: 3px; padding: 4px 1px; }
+ .checkin-active .week-day .day-number { font-size: 15px; }
+ .checkin-active .section-heading { margin-bottom: 7px; }
+ .checkin-active .section-heading h2 { font-size: 18px; }
+ .checkin-active .section-heading p { font-size: 12px; margin-top: 3px; }
+ .checkin-active .daily-points { font-size: 15px; padding: 6px 9px; }
+ .checkin-active .day-checklist { gap: 4px; }
+ .checkin-active .goal-row { min-height: 48px; padding: 6px 11px; }
+ .checkin-active .goal-title { font-size: 15px; }
+ .checkin-active .goal-target { font-size: 12px; }
+ .checkin-active .goal-content { gap: 2px; }
+ .checkin-active .goal-row input[type="checkbox"] { width: 28px; height: 28px; }
+ .checkin-active .save-message { min-height: 0; margin-top: 5px; font-size: 11px; }
+ .checkin-active footer { margin-top: 6px; font-size: 10px; }
+}
+@media (max-height: 760px) {
+ .checkin-active main { padding-block: 5px 5px; }
+ .checkin-active .header { padding-block: 2px 5px; }
+ .checkin-active .mark { width: 30px; height: 30px; }
+ .checkin-active .welcome { margin-bottom: 5px; }
+ .checkin-active .welcome h1 { font-size: 24px; }
+ /* This line repeats the visible week/daily goal totals; omit it when space is tight. */
+ .checkin-active .welcome p { display: none; }
+ .checkin-active .tabs { margin-bottom: 5px; }
+ .checkin-active .date-nav { margin-bottom: 5px; }
+ .checkin-active .date-nav > button { min-height: 40px; }
+ .checkin-active .summary { margin-bottom: 5px; }
+ .checkin-active .summary .panel { padding: 6px 10px; }
+ .checkin-active .score strong { font-size: 29px; }
+ .checkin-active .rank-card .score strong { font-size: 27px; }
+ .checkin-active .progress { margin-top: 4px; }
+ .checkin-active .tracker-panel { padding: 8px; }
+ .checkin-active .week-strip { margin-bottom: 6px; }
+ .checkin-active .week-day { min-height: 45px; gap: 1px; padding: 3px 1px; }
+ .checkin-active .section-heading { margin-bottom: 6px; }
+ .checkin-active .section-heading h2 { font-size: 17px; }
+ .checkin-active .daily-points { padding: 4px 8px; }
+ .checkin-active .goal-row { min-height: 44px; padding: 4px 10px; }
+ .checkin-active .goal-content { gap: 1px; }
+ .checkin-active .day-checklist { gap: 3px; }
+ .checkin-active footer { margin-top: 4px; }
+}

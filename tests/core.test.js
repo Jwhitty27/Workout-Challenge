@@ -122,3 +122,15 @@ test('leaderboard can browse past weeks independently and defaults to current on
  feed.open(current);assert.equal(feed.value.week,'2027-01-04');assert.equal(feed.value.scores.me,12);
  assert.deepEqual(subs,['2027-01-04','2026-12-28','2027-01-04']);
 });
+
+import {updateViewportMode} from '../core.js';
+test('only the visible Check-in screen locks the viewport; leaderboard and signed-out pages scroll',()=>{
+ let resets=0;const classes=new Set(),root={classList:{contains:name=>classes.has(name),toggle:(name,on)=>on?classes.add(name):classes.delete(name)}};
+ const reset=()=>resets++;
+ assert.equal(updateViewportMode(root,false,'tracker',reset),false);assert.equal(resets,0);
+ assert.equal(updateViewportMode(root,true,'tracker',reset),true);assert.ok(classes.has('checkin-active'));assert.equal(resets,1);
+ assert.equal(updateViewportMode(root,true,'tracker',reset),true);assert.equal(resets,1);
+ assert.equal(updateViewportMode(root,true,'leaderboard',reset),false);assert.ok(!classes.has('checkin-active'));assert.equal(resets,2);
+ assert.equal(updateViewportMode(root,true,'tracker',reset),true);assert.equal(resets,3);
+ assert.equal(updateViewportMode(root,false,'tracker',reset),false);assert.equal(resets,4);
+});

@@ -103,3 +103,7 @@ Opening the Leaderboard tab defaults to the current Monday–Sunday week (Pacifi
 ## v0.4.2 App icon
 
 The five-color progress-ring icon is used for the site header, browser favicon, iPhone Home Screen (180×180 PNG via `apple-touch-icon`) and web app manifest (192×192 and 512×512 PNG). Icon filenames are versioned so a new installation uses the new assets. If an existing iPhone Home Screen shortcut retains its earlier icon, remove that shortcut and add the website again from Safari. No Firebase changes required.
+
+## v0.4.3 Viewport check-in layout
+
+The Check-in screen is locked to the dynamic viewport with safe-area padding, compact sizing for shorter screens, and no page-level scrolling or overscroll. An overflow fallback within the tracker keeps all controls reachable on exceptional viewport or accessibility sizes. The Leaderboard, authentication and Settings remain scrollable when their contents require it. No data model, icon file or security rule changes.

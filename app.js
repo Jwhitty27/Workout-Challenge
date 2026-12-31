@@ -1,5 +1,5 @@
-import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores,createWeekScoreFeed} from './core.js?v=0.4.2';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.2';
+import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores,createWeekScoreFeed,updateViewportMode} from './core.js?v=0.4.3';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.3';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
@@ -9,7 +9,12 @@ let signup=false,pendingAvatar='',profileBusy=false,organizerBusy=false,organize
 const safeAvatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const status=(s,error=false)=>{$('sync').textContent=s;$('sync').classList.toggle('error',error)};
 const msg=(id,s,error=false)=>{$(id).textContent=s;$(id).classList.toggle('error',error)};
-const displayScreen=id=>{for(const k of ['setup','auth','app'])show(k,k===id);show('settings-btn',id==='app')};
+// Only the check-in view is viewport-locked. Auth, settings and the
+// potentially long leaderboards retain their normal scrolling behavior.
+function syncViewportMode(){
+ updateViewportMode(document.documentElement,!$('app').hidden,state.page,()=>window.scrollTo(0,0));
+}
+const displayScreen=id=>{for(const k of ['setup','auth','app'])show(k,k===id);show('settings-btn',id==='app');syncViewportMode()};
 const unsubscribe=list=>{list.forEach(f=>f());list.length=0};
 // Keep the board on its own week score feed, independent of the tracker.
 // A failed board read must not block check-ins.
@@ -124,7 +129,7 @@ function startAllTime(){
 function setPage(page){
  state.page=page;
  for(const button of document.querySelectorAll('[data-page]')){let selected=button.dataset.page===page;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected))}
- show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');renderNavigation();
+ show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');syncViewportMode();renderNavigation();
  if(page==='leaderboard'){boardFeed.open(dateKey(),{retry:true});renderLeaderboard();startAllTime()}
 }
 function listenError(error){
@@ -287,14 +292,14 @@ function startDemo(){
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.4.2'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.4.3'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
  if(isDev&&new URLSearchParams(location.search).get('preview')==='1'){startDemo();return}
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.4.2');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.4.3');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
 function refreshToday(){
