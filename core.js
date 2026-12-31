@@ -1,7 +1,8 @@
-export const GOALS=['10,000 steps','40 min workout','Follow your diet','7+ hours of sleep'];
+export const GOALS=['10,000 steps','40 min workout','Follow your diet','7+ hours of sleep','Meet your water goal'];
 export const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 export const ZONE='America/Los_Angeles';
-export const MAX_POINTS=28;
+export const GOALS_PER_DAY=GOALS.length;
+export const MAX_POINTS=GOALS_PER_DAY*DAYS.length;
 export const blankWeek=()=>Array(MAX_POINTS).fill(false);
 export const points=checks=>Array.isArray(checks)?checks.filter(v=>v===true).length:0;
 export function dateKey(date=new Date()){
@@ -21,8 +22,76 @@ export function weekLabel(key){
  const sameYear=key.slice(0,4)===end.slice(0,4);
  return fmt(key,{month:'short',day:'numeric',...(!sameYear?{year:'numeric'}:{})})+' – '+fmt(end,{month:'short',day:'numeric',year:'numeric'});
 }
-export function rankProfiles(profiles,scores){
- const ordered=profiles.map(p=>({...p,points:Number.isInteger(scores[p.id])&&scores[p.id]>=0&&scores[p.id]<=MAX_POINTS?scores[p.id]:0})).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+export function rankProfiles(profiles,scores,maxPoints=MAX_POINTS){
+ const ordered=profiles.map(p=>({...p,points:Number.isInteger(scores[p.id])&&scores[p.id]>=0&&scores[p.id]<=maxPoints?scores[p.id]:0})).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
  return ordered.map((p,i)=>({...p,rank:i&&p.points===ordered[i-1].points?ordered.findIndex(x=>x.points===p.points)+1:i+1}));
 }
 export function isValidWeek(checks){return Array.isArray(checks)&&checks.length===MAX_POINTS&&checks.every(x=>typeof x==='boolean')}
+// Upgrade day-major 28-checkbox records by inserting an unchecked Water goal
+// after each day's four legacy goals. No prior goal moves to another date.
+export function upgradeChecks(checks){
+ if(isValidWeek(checks))return [...checks];
+ if(!Array.isArray(checks)||checks.length!==28||!checks.every(v=>typeof v==='boolean'))return null;
+ return Array.from({length:7},(_,d)=>[...checks.slice(d*4,d*4+4),false]).flat();
+}
+// All-time standings sum the existing verified weekly score documents,
+// including historic 28-point records and new 35-point records.
+export function sumWeeklyScores(records){
+ const totals=Object.create(null),seen=new Set();
+ for(const r of records){
+  if(typeof r.uid!=='string'||!r.uid||typeof r.week!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.week)||!Number.isInteger(r.points)||r.points<0||r.points>MAX_POINTS)continue;
+  const date=new Date(r.week+'T12:00:00Z');
+  if(Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==r.week||date.getUTCDay()!==1)continue;
+  const key=r.week+'/'+r.uid;if(seen.has(key))continue;seen.add(key);
+  totals[r.uid]=(totals[r.uid]||0)+r.points;
+ }
+ return totals;
+}
+
+
+// 24 uniformly sampled characters from a 32-character alphabet (120 bits).
+export const INVITE_ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export function normalizeInvite(value){return String(value??'').trim().replace(/[\s-]/g,'').toUpperCase()}
+export function validInvite(value){return new RegExp('^['+INVITE_ALPHABET+']{24}$').test(value)}
+export function generateInvite(random=globalThis.crypto){const bytes=new Uint8Array(24);random.getRandomValues(bytes);return Array.from(bytes,b=>INVITE_ALPHABET[b&31]).join('')}
+export const activeProfiles=profiles=>profiles.filter(p=>p.active!==false);
+
+// Calendar helpers for the daily view. UTC formats the already-Pacific date key.
+export function dayLabel(key){return new Date(key+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'})}
+export function dayIndex(week,key){return Array.from({length:7},(_,i)=>addDays(week,i)).indexOf(key)}
+export function latestSelectableDay(today=dateKey()){return addDays(weekStart(today),6)}
+
+// The leaderboard feed is independent of the selected check-in date.
+// Its caller defaults to the current week on tab entry and can browse other weeks.
+export function createWeekScoreFeed(subscribe,onChange=()=>{}){
+ const empty=()=>({week:null,scores:{},loaded:false,error:null});
+ let value=empty(),generation=0,unsubscribe=null;
+ const emit=next=>{value=next;onChange(value)};
+ function reset(){
+  generation++;if(unsubscribe)unsubscribe();unsubscribe=null;value=empty();
+ }
+ function open(today=dateKey(),{force=false,retry=false}={}){
+  const week=weekStart(today);
+  if(value.week===week&&!force&&!(retry&&value.error))return;
+  const epoch=++generation;if(unsubscribe)unsubscribe();unsubscribe=null;
+  emit({week,scores:{},loaded:false,error:null});
+  const receive=scores=>{if(epoch===generation)emit({week,scores,loaded:true,error:null})};
+  const failed=error=>{if(epoch===generation)emit({week,scores:{},loaded:false,error:error||Error('Unable to load scores')})};
+  try{
+   const cancel=subscribe(week,receive,failed);
+   if(epoch===generation)unsubscribe=cancel;else cancel?.();
+  }catch(error){failed(error)}
+ }
+ return {get value(){return value},open,reset};
+}
+
+// Keep scroll locking scoped to the visible check-in screen and reset the
+// document position only when switching between locked and scrollable views.
+export function updateViewportMode(root,appVisible,page,resetScroll){
+ const locked=appVisible&&page==='tracker';
+ if(locked!==root.classList.contains('checkin-active')){
+  root.classList.toggle('checkin-active',locked);
+  resetScroll();
+ }
+ return locked;
+}

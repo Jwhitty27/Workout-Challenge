@@ -1,61 +1,136 @@
-import {GOALS,DAYS,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek} from './core.js?v=0.1.0';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.1.0';
+import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores,createWeekScoreFeed,updateViewportMode} from './core.js?v=0.4.3';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.3';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 const env=environment(),isDev=env==='development';
-const state={week:weekStart(),checks:blankWeek(),profiles:[],scores:{},user:null,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
-let signup=false,pendingAvatar='',profileBusy=false;
+const state={week:weekStart(),day:dateKey(),checks:blankWeek(),profiles:[],scores:{},allTimeScores:{},allTimeLoaded:false,allTimeListening:false,allTimeError:'',user:null,admin:false,cloud:null,demo:false,ready:false,busy:false,page:'tracker',lastToday:dateKey(),authEpoch:0,weekEpoch:0,profileLoaded:false,scoreLoaded:false,entryLoaded:false,unsubs:[],weekUnsubs:[]};
+let signup=false,pendingAvatar='',profileBusy=false,organizerBusy=false,organizerCode='',organizerEpoch=0;
 const safeAvatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const status=(s,error=false)=>{$('sync').textContent=s;$('sync').classList.toggle('error',error)};
 const msg=(id,s,error=false)=>{$(id).textContent=s;$(id).classList.toggle('error',error)};
-const displayScreen=id=>{for(const k of ['setup','auth','app'])show(k,k===id);show('settings-btn',id==='app')};
+// Only the check-in view is viewport-locked. Auth, settings and the
+// potentially long leaderboards retain their normal scrolling behavior.
+function syncViewportMode(){
+ updateViewportMode(document.documentElement,!$('app').hidden,state.page,()=>window.scrollTo(0,0));
+}
+const displayScreen=id=>{for(const k of ['setup','auth','app'])show(k,k===id);show('settings-btn',id==='app');syncViewportMode()};
 const unsubscribe=list=>{list.forEach(f=>f());list.length=0};
+// Keep the board on its own week score feed, independent of the tracker.
+// A failed board read must not block check-ins.
+const boardFeed=createWeekScoreFeed((week,receive,failed)=>{
+ if(state.demo){receive(demoScoresForWeek(week));return ()=>{}}
+ return state.cloud.scores(week,receive,error=>{console.error(error);failed(error)});
+},()=>{renderNavigation();renderLeaderboard()});
 function avatar(p){if(p?.avatar&&p.avatar.length<=100000&&safeAvatar.test(p.avatar)){const n=el('img','avatar');n.src=p.avatar;n.alt='';return n}return el('span','avatar',(p?.name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase())}
 function currentProfile(){return state.profiles.find(p=>p.id===state.user?.uid)||{name:state.user?.displayName||'Competitor',avatar:''}}
-function rankList(){return rankProfiles(state.profiles,state.scores)}
+function rankList(){return rankProfiles(activeProfiles(state.profiles),state.scores)}
 function render(){
- const today=dateKey(),currentWeek=weekStart(today);
- $('week-label').textContent=weekLabel(state.week);
- $('next').disabled=state.busy||state.week>=currentWeek;$('prev').disabled=state.busy;$('current').disabled=state.busy||state.week===currentWeek;
+ const today=dateKey();
+ renderNavigation(today);
  const name=currentProfile().name.split(/\s+/)[0];$('welcome').textContent='Hi, '+name;
  const total=points(state.checks);$('score').textContent=state.entryLoaded?total:'—';
  $('progress-fill').style.width=(total/MAX_POINTS*100)+'%';
+ $('completion-text').textContent=state.entryLoaded?Math.round(total/MAX_POINTS*100)+'%':'—';
  $('progress-fill').parentElement.setAttribute('aria-valuenow',total);
  const ranking=rankList(),myRank=ranking.find(p=>p.id===state.user?.uid);
  $('rank').textContent=state.scoreLoaded&&state.profileLoaded&&myRank?'#'+myRank.rank:'—';
  $('rank-detail').textContent=state.profileLoaded?ranking.length+' competitor'+(ranking.length===1?'':'s'):'Loading competitors…';
- renderTracker(today);renderLeaderboard(ranking);
+ renderTracker(today);renderLeaderboard();renderAllTime();
+}
+function renderNavigation(today=dateKey()){
+ const daily=state.page==='tracker', currentWeek=weekStart(today), boardWeek=boardFeed.value.week||currentWeek;
+ $('week-label').textContent=daily?dayLabel(state.day):weekLabel(boardWeek);
+ $('period-detail').textContent=daily?weekLabel(state.week):'Weekly standings';
+ $('prev').setAttribute('aria-label',daily?'Previous day':'Previous week');
+ $('next').setAttribute('aria-label',daily?'Next day':'Next week');
+ $('prev').disabled=state.busy;
+ $('next').disabled=state.busy||(daily?state.day>=latestSelectableDay(today):boardWeek>=currentWeek);
+ $('current').textContent=daily?'Today':'This week';
+ $('current').disabled=state.busy||(daily?state.day===today:boardWeek===currentWeek);
 }
 function renderTracker(today){
- const header=el('tr'),head=el('th','','Goal');head.scope='col';header.append(head);
- for(let d=0;d<7;d++){const key=addDays(state.week,d),th=el('th',key===today?'today':'',DAYS[d]);th.scope='col';th.append(el('span','',key.slice(5).replace('-','/')));header.append(th)}
- $('goal-head').replaceChildren(header);
- const rows=[];
- for(let g=0;g<4;g++){
-  const tr=el('tr'),th=el('th','',GOALS[g]);th.scope='row';tr.append(th);
-  for(let d=0;d<7;d++){const key=addDays(state.week,d),index=d*4+g,td=el('td',key===today?'today':''),input=document.createElement('input');
-   input.type='checkbox';input.checked=state.checks[index]===true;input.disabled=!state.ready||state.busy||!state.entryLoaded||key>today;input.setAttribute('aria-label',GOALS[g]+' on '+key);
-   input.addEventListener('change',()=>toggle(index,input.checked));td.append(input);tr.append(td);
-  }rows.push(tr);
+ const index=dayIndex(state.week,state.day);
+ if(index<0){state.day=state.week;return render()}
+ const strip=$('week-strip');strip.replaceChildren();
+ for(let d=0;d<7;d++){
+  const date=addDays(state.week,d),count=points(state.checks.slice(d*GOALS_PER_DAY,(d+1)*GOALS_PER_DAY));
+  const selected=date===state.day,button=el('button','week-day'+(selected?' selected':'')+(date===today?' is-today':'')+(date>today?' future':''));
+  button.type='button';button.disabled=state.busy;button.setAttribute('aria-label',dayLabel(date)+', '+count+' of '+GOALS_PER_DAY+' points');button.setAttribute('aria-pressed',String(selected));
+  button.append(el('span','day-abbr',DAYS[d]),el('strong','day-number',String(Number(date.slice(8)))),el('span','day-tally',state.entryLoaded?count+'/'+GOALS_PER_DAY:'—'));
+  button.addEventListener('click',()=>chooseDate(date));strip.append(button)
  }
- $('goal-body').replaceChildren(...rows);
- const foot=el('tr'),th=el('th','','Daily points');th.scope='row';foot.append(th);for(let d=0;d<7;d++)foot.append(el('td','',''+points(state.checks.slice(d*4,d*4+4))+'/4'));
- $('goal-foot').replaceChildren(foot);
+ const future=state.day>today, count=points(state.checks.slice(index*GOALS_PER_DAY,(index+1)*GOALS_PER_DAY));
+ $('daily-points').textContent=state.entryLoaded?count+' / '+GOALS_PER_DAY:'— / '+GOALS_PER_DAY;
+ $('selected-day-note').textContent=future?'Check-ins unlock on this day.':'Complete each goal for one point.';
+ const labels=['Steps','Workout','Diet','Sleep','Water'];
+ const descriptions=['10,000 steps','40 minutes','Follow your personal diet','At least 7 hours','Meet your water goal'];
+ const checklist=$('day-checklist');checklist.replaceChildren();
+ for(let g=0;g<GOALS_PER_DAY;g++){
+  const i=index*GOALS_PER_DAY+g,checked=state.checks[i]===true;
+  const label=el('label','goal-row'+(checked?' complete':'')+(future?' locked':''));
+  const content=el('span','goal-content');content.append(el('strong','goal-title',labels[g]),el('span','goal-target',descriptions[g]));
+  const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.disabled=!state.ready||state.busy||!state.entryLoaded||future;
+  input.setAttribute('aria-label',GOALS[g]+' on '+state.day);
+  input.addEventListener('change',()=>toggle(i,input.checked));label.append(content,input);checklist.append(label)
+ }
 }
-function renderLeaderboard(ranking){
+function renderLeaderboard(){
  $('podium').replaceChildren();$('ranking-list').replaceChildren();
- if(!state.profileLoaded||!state.scoreLoaded){msg('leaderboard-status','Loading scores…');return}
+ const board=boardFeed.value,week=board.week||weekStart();
+ $('leaderboard-subtitle').textContent=(week===weekStart()?'Current week · ':'Live scores · ')+weekLabel(week);
+ if(board.error){msg('leaderboard-status','Could not load this week’s scores. Select the week again to retry.',true);return}
+ if(!state.profileLoaded||!board.loaded){msg('leaderboard-status','Loading scores…');return}
+ const ranking=rankProfiles(activeProfiles(state.profiles),board.scores);
  if(!ranking.length){msg('leaderboard-status','No competitors have joined yet.');return}
- msg('leaderboard-status','');$('leaderboard-subtitle').textContent='Live scores · '+weekLabel(state.week);
+ msg('leaderboard-status','');
  const top=ranking.slice(0,3),podiumOrder=top.length===3?[top[1],top[0],top[2]]:top;
- for(const p of podiumOrder){const card=el('article','podium-card'+(p.rank===1?' first':''));card.append(el('span','rank-number','#'+p.rank),avatar(p),el('strong','podium-name',p.name),el('span','points',p.points+' / 28 pts'));$('podium').append(card)}
- for(const p of ranking.slice(3)){const row=el('div','rank-row'),name=el('strong','name',p.name);if(p.id===state.user?.uid)name.append(el('span','you',' · You'));row.append(el('span','rank-number','#'+p.rank),avatar(p),name,el('span','points',p.points+' / 28'));$('ranking-list').append(row)}
+ $('podium').dataset.count=top.length;
+ for(const p of podiumOrder){
+  const card=el('article','podium-card'+(p.rank===1?' first':''));card.dataset.rank=p.rank;
+  const identity=el('div','podium-identity'),name=el('strong','podium-name',p.name);
+  if(p.id===state.user?.uid)name.append(el('span','you','You'));
+  identity.append(avatar(p),name);
+  const base=el('div','podium-base'),score=el('div','podium-points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
+  base.append(el('span','rank-number','#'+p.rank),score);card.append(identity,base);$('podium').append(card)
+ }
+ for(const p of ranking.slice(3)){
+  const row=el('div','rank-row'),name=el('strong','name',p.name);if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
+  const score=el('span','points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
+  row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);$('ranking-list').append(row)
+ }
+}
+function renderAllTime(){
+ const list=$('alltime-list');list.replaceChildren();
+ if(state.allTimeError){msg('alltime-status',state.allTimeError,true);return}
+ if(!state.allTimeLoaded||!state.profileLoaded){msg('alltime-status','Loading all-time scores…');return}
+ const ranking=rankProfiles(activeProfiles(state.profiles),state.allTimeScores,Number.MAX_SAFE_INTEGER);
+ if(!ranking.length){msg('alltime-status','No competitors have joined yet.');return}
+ msg('alltime-status','');
+ for(const p of ranking){
+  const row=el('div','rank-row alltime-row'),name=el('strong','name',p.name),score=el('span','points');
+  row.dataset.rank=p.rank;if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
+  score.append(el('strong','',p.points.toLocaleString('en-US')),el('span','',' pts'));
+  row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);list.append(row)
+ }
+}
+function startAllTime(){
+ if(state.demo||!state.user||state.allTimeListening)return;
+ const epoch=state.authEpoch;state.allTimeListening=true;state.allTimeLoaded=false;state.allTimeError='';renderAllTime();
+ state.unsubs.push(state.cloud.allScores((scores,cache)=>{
+  if(epoch!==state.authEpoch)return;
+  if(cache)return;
+  state.allTimeScores=scores;state.allTimeLoaded=true;state.allTimeError='';renderAllTime()
+ },e=>{
+  if(epoch!==state.authEpoch)return;
+  console.error(e);state.allTimeListening=false;state.allTimeLoaded=false;state.allTimeError='Could not load all-time scores. Check your connection or ask the organizer to publish the updated rules.';renderAllTime()
+ }));
 }
 function setPage(page){
  state.page=page;
  for(const button of document.querySelectorAll('[data-page]')){let selected=button.dataset.page===page;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected))}
- show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');
+ show('tracker',page==='tracker');show('leaderboard',page==='leaderboard');syncViewportMode();renderNavigation();
+ if(page==='leaderboard'){boardFeed.open(dateKey(),{retry:true});renderLeaderboard();startAllTime()}
 }
 function listenError(error){
  console.error(error);state.ready=false;status('Sync error',true);msg('save-message','Could not load or save challenge data. Check your connection or access.',true);render();
@@ -72,9 +147,17 @@ function loadWeek(){
  },e=>{if(epoch===state.weekEpoch)listenError(e)}));
  state.weekUnsubs.push(cloud.scores(state.week,scores=>{if(epoch!==state.weekEpoch)return;state.scores=scores;state.scoreLoaded=true;render()},e=>{if(epoch===state.weekEpoch)listenError(e)}));
 }
-function chooseWeek(key){if(state.busy||key>weekStart())return;state.week=key;loadWeek()}
+function chooseDate(key){
+ if(state.busy||key>latestSelectableDay())return;
+ const week=weekStart(key);state.day=key;
+ if(week!==state.week){state.week=week;loadWeek()}else{msg('save-message','');render()}
+}
+function chooseBoardWeek(key){
+ if(state.busy||key>weekStart())return;
+ boardFeed.open(key,{retry:true});renderNavigation()
+}
 async function toggle(index,value){
- if(state.busy||!state.ready||!state.entryLoaded||addDays(state.week,Math.floor(index/4))>dateKey())return;
+ if(state.busy||!state.ready||!state.entryLoaded||addDays(state.week,Math.floor(index/GOALS_PER_DAY))>dateKey())return;
  state.busy=true;const epoch=state.weekEpoch,old=[...state.checks];state.checks[index]=value;status(state.demo?'Demo mode':'Saving…');render();
  try{
   if(state.demo){saveDemoWeek();state.scores[state.user.uid]=points(state.checks)}
@@ -83,22 +166,24 @@ async function toggle(index,value){
  }catch(e){console.error(e);if(epoch===state.weekEpoch){state.checks=old;msg('save-message','Could not save. Your previous score is unchanged; try again when connected.',true);status('Save failed',true)}}
  finally{if(epoch===state.weekEpoch){state.busy=false;render()}}
 }
-function cleanSession(){unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.checks=blankWeek();state.profiles=[];state.scores={};state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
+function cleanSession(){boardFeed.reset();unsubscribe(state.unsubs);unsubscribe(state.weekUnsubs);state.weekEpoch++;state.ready=false;state.busy=false;state.user=null;state.admin=false;organizerEpoch++;organizerCode='';state.checks=blankWeek();state.profiles=[];state.scores={};state.allTimeScores={};state.allTimeLoaded=false;state.allTimeListening=false;state.allTimeError='';state.profileLoaded=false;state.scoreLoaded=false;state.entryLoaded=false;if($('settings').open)$('settings').close()}
 function setAuthForms(mode,message){
- displayScreen('auth');show('auth-form',mode==='form');show('verify-actions',mode==='verify');show('invite-actions',mode==='invite');$('auth-title').textContent=mode==='verify'?'Verify your email':mode==='invite'?'Invitation required':signup?'Create an account':'Sign in';msg('auth-status',message);
+ displayScreen('auth');show('auth-form',mode==='form');show('verify-actions',mode==='verify');show('invite-actions',['invite','join','blocked','checking'].includes(mode));show('join-form',mode==='join');$('auth-title').textContent=mode==='verify'?'Verify your email':mode==='join'?'Join the challenge':mode==='blocked'?'Access suspended':mode==='invite'?'Access unavailable':mode==='checking'?'Checking access':signup?'Create an account':'Sign in';msg('auth-status',message);
 }
 async function authChanged(user){
  const epoch=++state.authEpoch;cleanSession();status('');
  if(!user){setAuthForms('form','Sign in to track your weekly progress.');return}
  if(!user.emailVerified){setAuthForms('verify','Check your inbox for the verification link, then return here.');return}
- setAuthForms('form','Checking your invitation…');show('auth-form',false);show('invite-actions',true);
+ setAuthForms('checking','Checking your invitation…');
  try{
-  if(!await state.cloud.invited(user)){if(epoch===state.authEpoch)setAuthForms('invite','Ask the challenge organizer to invite your verified email address.');return}
-  if(epoch!==state.authEpoch)return;
+  const access=await state.cloud.access(user);if(epoch!==state.authEpoch)return;
+  if(access.suspended){setAuthForms('blocked','Your challenge access has been suspended. Ask the organizer to restore it.');return}
+  if(!access.active){setAuthForms('join','Enter the invitation code from your organizer. Your email is visible only to organizers managing challenge access.');return}
   await state.cloud.ensureProfile(user);if(epoch!==state.authEpoch)return;
-  state.user=user;state.ready=true;state.week=weekStart();displayScreen('app');status('Connecting…');
+  state.user=user;state.admin=access.admin;state.ready=true;state.week=weekStart();state.day=dateKey();state.lastToday=state.day;displayScreen('app');status('Connecting…');
+  state.unsubs.push(state.cloud.watchMember(user.uid,active=>{if(epoch===state.authEpoch&&!active)authChanged(user)},e=>{if(epoch===state.authEpoch)listenError(e)}));
   state.unsubs.push(state.cloud.profiles(profiles=>{if(epoch!==state.authEpoch)return;state.profiles=profiles;state.profileLoaded=true;render()},e=>{if(epoch===state.authEpoch)listenError(e)}));setPage('tracker');loadWeek();
- }catch(e){console.error(e);if(epoch===state.authEpoch)setAuthForms('invite','Access could not be verified. Check your connection and contact the organizer if needed.')}
+ }catch(e){console.error(e);if(epoch===state.authEpoch)setAuthForms('invite','Access could not be verified. Check your connection and ask the organizer to confirm that the updated Firestore rules are published.')}
 }
 function setSignup(on){signup=on;show('signup-fields',on);for(const id of ['first','last'])$(id).required=on;$('auth-title').textContent=on?'Create an account':'Sign in';$('auth-submit').textContent=on?'Create account':'Sign in';$('auth-mode').textContent=on?'Already have an account?':'Create account';$('password').autocomplete=on?'new-password':'current-password'}
 async function authAction(action){try{await action()}catch(e){console.error(e);msg('auth-status','The request could not be completed. Check your details or try again.',true)}}
@@ -113,12 +198,22 @@ $('auth-mode').addEventListener('click',()=>setSignup(!signup));
 $('reset').addEventListener('click',()=>authAction(async()=>{const email=$('email').value.trim();if(!email){msg('auth-status','Enter your email address first.',true);return}await state.cloud.reset(email);msg('auth-status','If an account exists, a password reset email has been sent.')}));
 $('verify-refresh').addEventListener('click',()=>authAction(async()=>authChanged(await state.cloud.refresh())));
 $('invite-refresh').addEventListener('click',()=>authAction(async()=>authChanged(await state.cloud.refresh())));
+$('join-form').addEventListener('submit',async e=>{
+ e.preventDefault();const code=normalizeInvite($('invite-code').value);
+ if(!validInvite(code)){msg('auth-status','Enter the full 24-character invitation code.',true);return}
+ $('join-submit').disabled=true;
+ try{await state.cloud.join(code);$('invite-code').value='';await authChanged(await state.cloud.refresh())}
+ catch(e){console.error(e);msg('auth-status','Could not join. Check that the invitation code is current and your access has not been suspended.',true)}
+ finally{$('join-submit').disabled=false}
+});
 $('verify-resend').addEventListener('click',()=>authAction(async()=>{await state.cloud.resend();msg('auth-status','Verification email resent.')}));
 for(const id of ['verify-out','invite-out'])$(id).addEventListener('click',()=>authAction(()=>state.cloud.signOut()));
-$('prev').addEventListener('click',()=>chooseWeek(addDays(state.week,-7)));$('next').addEventListener('click',()=>chooseWeek(addDays(state.week,7)));$('current').addEventListener('click',()=>chooseWeek(weekStart()));
+$('prev').addEventListener('click',()=>state.page==='tracker'?chooseDate(addDays(state.day,-1)):chooseBoardWeek(addDays(boardFeed.value.week||weekStart(),-7)));
+$('next').addEventListener('click',()=>state.page==='tracker'?chooseDate(addDays(state.day,1)):chooseBoardWeek(addDays(boardFeed.value.week||weekStart(),7)));
+$('current').addEventListener('click',()=>state.page==='tracker'?chooseDate(dateKey()):chooseBoardWeek(weekStart()));
 for(const button of document.querySelectorAll('[data-page]'))button.addEventListener('click',()=>setPage(button.dataset.page));
 function previewAvatar(name){$('profile-preview').replaceChildren(avatar({name,avatar:pendingAvatar}))}
-$('settings-btn').addEventListener('click',()=>{const p=currentProfile();pendingAvatar=p.avatar||'';$('display-name').value=p.name;$('avatar-input').value='';previewAvatar(p.name);$('account-email').textContent=state.demo?'Demo account':'Signed in as '+state.user.email;show('account-reset',!state.demo);msg('profile-status','');$('settings').showModal()});
+$('settings-btn').addEventListener('click',()=>{const p=currentProfile();pendingAvatar=p.avatar||'';$('display-name').value=p.name;$('avatar-input').value='';previewAvatar(p.name);$('account-email').textContent=state.demo?'Demo account':'Signed in as '+state.user.email;show('account-reset',!state.demo);show('organizer-panel',state.admin&&!state.demo);msg('profile-status','');$('settings').showModal();if(state.admin&&!state.demo)loadOrganizer()});
 $('display-name').addEventListener('input',()=>previewAvatar($('display-name').value));
 $('close-settings').addEventListener('click',()=>{if(!profileBusy)$('settings').close()});
 $('remove-avatar').addEventListener('click',()=>{pendingAvatar='';$('avatar-input').value='';previewAvatar($('display-name').value)});
@@ -134,26 +229,91 @@ $('profile-form').addEventListener('submit',async e=>{
  catch(e){console.error(e);msg('profile-status','Could not save your profile. Try again when connected.',true)}
  finally{profileBusy=false;$('profile-save').disabled=false}
 });
+async function loadOrganizer(){
+ if(!state.admin||state.demo||organizerBusy)return;const epoch=++organizerEpoch;
+ organizerBusy=true;$('refresh-members').disabled=true;$('rotate-code').disabled=true;$('copy-code').disabled=true;msg('organizer-status','Loading organizer settings…');
+ try{
+  const data=await state.cloud.organizerData();if(epoch!==organizerEpoch)return;
+  organizerCode=validInvite(data.code)?data.code:'';
+  $('organizer-code').textContent=organizerCode||'Not generated';
+  $('rotate-code').textContent=organizerCode?'Rotate invitation code':'Generate invitation code';
+  $('member-list').replaceChildren();
+  const members=data.members.sort((a,b)=>a.email.localeCompare(b.email));
+  for(const m of members){
+   const p=state.profiles.find(p=>p.id===m.id),row=el('div','member-row'),info=el('div','member-info');
+   info.append(el('strong','',p?.name||'Pending profile'),el('span','muted',m.email),el('span','muted',m.active?'Active':'Suspended'));
+   const button=el('button','secondary',m.active?'Suspend':'Restore');button.type='button';button.disabled=m.id===state.user.uid;
+   button.addEventListener('click',async()=>{
+    if(organizerBusy||!state.admin)return;
+    if(m.active&&!confirm('Suspend this competitor? They will lose access and disappear from leaderboards. Their recorded history will be retained.'))return;
+    organizerBusy=true;button.disabled=true;
+    try{await state.cloud.setMemberActive(m.id,!m.active);organizerBusy=false;await loadOrganizer();msg('organizer-status','Access updated.')}
+    catch(e){console.error(e);msg('organizer-status','Could not update access. Please try again.',true)}
+    finally{organizerBusy=false;button.disabled=false}
+   });row.append(info,button);$('member-list').append(row)
+  }msg('organizer-status','');
+ }catch(e){console.error(e);msg('organizer-status','Could not load organizer settings. Verify your administrator record and Firestore rules.',true)}
+ finally{organizerBusy=false;if(epoch===organizerEpoch){$('refresh-members').disabled=false;$('rotate-code').disabled=false;$('copy-code').disabled=!organizerCode}}
+}
+$('refresh-members').addEventListener('click',loadOrganizer);
+$('rotate-code').addEventListener('click',async()=>{
+ if(!state.admin||organizerBusy)return;
+ if(organizerCode&&!confirm('Generate a new invitation code? The previous code will stop working for new members; existing members keep access.'))return;
+ organizerBusy=true;$('rotate-code').disabled=true;
+ try{await state.cloud.setCode(generateInvite());msg('organizer-status','Invitation code generated.')}
+ catch(e){console.error(e);msg('organizer-status','Could not generate the code. Check organizer access.',true);return}
+ finally{organizerBusy=false;$('rotate-code').disabled=false}
+ await loadOrganizer();
+});
+$('copy-code').addEventListener('click',async()=>{if(!organizerCode)return;try{await navigator.clipboard.writeText(organizerCode);msg('organizer-status','Invitation code copied.')}catch(e){msg('organizer-status','Select and copy the invitation code above.')}});
 $('account-reset').addEventListener('click',async()=>{try{await state.cloud.reset(state.user.email);msg('profile-status','Password reset email sent.')}catch(e){msg('profile-status','Could not send password reset email.',true)}});
-$('sign-out').addEventListener('click',async()=>{if(state.busy||profileBusy)return;try{if(state.demo){state.demo=false;cleanSession();boot()}else await state.cloud.signOut()}catch(e){msg('profile-status','Could not sign out.',true)}});
+$('sign-out').addEventListener('click',async()=>{if(state.busy||profileBusy||organizerBusy)return;try{if(state.demo){state.demo=false;cleanSession();const url=new URL(location.href);url.searchParams.delete('preview');history.replaceState(null,'',url);boot()}else await state.cloud.signOut()}catch(e){msg('profile-status','Could not sign out.',true)}});
 const prefix='workout-challenge-demo-v1:';
 function demoRead(key,fallback){try{return JSON.parse(localStorage.getItem(prefix+key))??fallback}catch{return fallback}}
 function demoWrite(key,data){localStorage.setItem(prefix+key,JSON.stringify(data))}
-function loadDemoWeek(){state.checks=demoRead(state.week,blankWeek());if(!isValidWeek(state.checks))state.checks=blankWeek();state.scores=state.week===weekStart()?{demoA:18,demoB:15,demoC:12,demoD:8}:{};state.scores[state.user.uid]=points(state.checks);state.entryLoaded=true;state.scoreLoaded=true;render()}
-function saveDemoWeek(){demoWrite(state.week,state.checks)}
+function updateDemoAllTime(){
+ const records=[];
+ for(let i=0;i<localStorage.length;i++){
+  const key=localStorage.key(i);if(!key?.startsWith(prefix))continue;
+  const week=key.slice(prefix.length),checks=upgradeChecks(demoRead(week,null));
+  if(checks)records.push({week,uid:'demo',points:points(checks)})
+ }
+ const totals=sumWeeklyScores(records);
+ state.allTimeScores={demoA:462,demoB:435,demoC:390,demoD:315,...totals};state.allTimeLoaded=true;
+}
+function demoScoresForWeek(week){
+ const scores=week===weekStart()?{demoA:18,demoB:15,demoC:12,demoD:8}:{};
+ scores.demo=points(upgradeChecks(demoRead(week,blankWeek()))||blankWeek());return scores
+}
+function loadDemoWeek(){state.checks=upgradeChecks(demoRead(state.week,blankWeek()))||blankWeek();state.scores=demoScoresForWeek(state.week);state.entryLoaded=true;state.scoreLoaded=true;updateDemoAllTime();render()}
+function saveDemoWeek(){demoWrite(state.week,state.checks);updateDemoAllTime();if(boardFeed.value.week===state.week)boardFeed.open(state.week,{force:true})}
 function startDemo(){
- if(!isDev)return;state.demo=true;state.user={uid:'demo',displayName:'You'};state.ready=true;state.profileLoaded=true;state.profiles=[{id:'demo',...demoRead('profile',{name:'You',avatar:''})},{id:'demoA',name:'Alex',avatar:''},{id:'demoB',name:'Jordan',avatar:''},{id:'demoC',name:'Casey',avatar:''},{id:'demoD',name:'Taylor',avatar:''}];state.week=weekStart();displayScreen('app');status('Demo mode');$('footer-note').textContent='Demo · Fictional competitors · Local data only';setPage('tracker');loadWeek();
+ if(!isDev)return;state.demo=true;state.user={uid:'demo',displayName:'You'};state.ready=true;state.profileLoaded=true;state.profiles=[{id:'demo',...demoRead('profile',{name:'You',avatar:''})},{id:'demoA',name:'Alex',avatar:''},{id:'demoB',name:'Jordan',avatar:''},{id:'demoC',name:'Casey',avatar:''},{id:'demoD',name:'Taylor',avatar:''}];state.week=weekStart();state.day=dateKey();state.lastToday=state.day;displayScreen('app');status('Demo mode');$('footer-note').textContent='Demo · Fictional competitors · Local data only';setPage('tracker');loadWeek();
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.1.0'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.4.3'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ if(isDev&&new URLSearchParams(location.search).get('preview')==='1'){startDemo();return}
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.1.0');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.4.3');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
-setInterval(()=>{const today=dateKey();if(state.user&&today!==state.lastToday&&!state.busy){const wasCurrent=state.week===weekStart(state.lastToday);state.lastToday=today;if(wasCurrent&&state.week!==weekStart(today))chooseWeek(weekStart(today));else render()}},30000);
+function refreshToday(){
+ if(!state.user)return;
+ const today=dateKey();
+ // At rollover, advance the board if it was showing the current week.
+ // A manually browsed historical leaderboard stays selected until tab re-entry.
+ if(today!==state.lastToday&&boardFeed.value.week===weekStart(state.lastToday)&&boardFeed.value.week!==weekStart(today))boardFeed.open(today);
+ if(today!==state.lastToday&&!state.busy){
+  const previous=state.lastToday,wasCurrent=state.week===weekStart(previous);state.lastToday=today;
+  if((wasCurrent&&state.week!==weekStart(today))||state.day===previous)chooseDate(today);else render()
+ }
+}
+setInterval(refreshToday,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshToday()});
+window.addEventListener('pageshow',refreshToday);
 boot();
