@@ -60,3 +60,27 @@ export const activeProfiles=profiles=>profiles.filter(p=>p.active!==false);
 export function dayLabel(key){return new Date(key+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'})}
 export function dayIndex(week,key){return Array.from({length:7},(_,i)=>addDays(week,i)).indexOf(key)}
 export function latestSelectableDay(today=dateKey()){return addDays(weekStart(today),6)}
+
+// The leaderboard feed is independent of the selected check-in date.
+// Its caller defaults to the current week on tab entry and can browse other weeks.
+export function createWeekScoreFeed(subscribe,onChange=()=>{}){
+ const empty=()=>({week:null,scores:{},loaded:false,error:null});
+ let value=empty(),generation=0,unsubscribe=null;
+ const emit=next=>{value=next;onChange(value)};
+ function reset(){
+  generation++;if(unsubscribe)unsubscribe();unsubscribe=null;value=empty();
+ }
+ function open(today=dateKey(),{force=false,retry=false}={}){
+  const week=weekStart(today);
+  if(value.week===week&&!force&&!(retry&&value.error))return;
+  const epoch=++generation;if(unsubscribe)unsubscribe();unsubscribe=null;
+  emit({week,scores:{},loaded:false,error:null});
+  const receive=scores=>{if(epoch===generation)emit({week,scores,loaded:true,error:null})};
+  const failed=error=>{if(epoch===generation)emit({week,scores:{},loaded:false,error:error||Error('Unable to load scores')})};
+  try{
+   const cancel=subscribe(week,receive,failed);
+   if(epoch===generation)unsubscribe=cancel;else cancel?.();
+  }catch(error){failed(error)}
+ }
+ return {get value(){return value},open,reset};
+}

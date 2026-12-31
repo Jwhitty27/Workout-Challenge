@@ -66,3 +66,59 @@ test('all 365 days of a full calendar year fit in weekly score records without d
  assert.equal(sumWeeklyScores(Object.entries(weekly).map(([week,points])=>({week,uid:'a',points}))).a,1825);
  assert.equal(MAX_POINTS,35);
 });
+
+import {createWeekScoreFeed} from '../core.js';
+test('current-week leaderboard subscription stays on current week while historical check-ins are edited',()=>{
+ const subscriptions=[],visible=[];
+ const feed=createWeekScoreFeed((week,receive,failed)=>{
+  const sub={week,receive,failed,closed:false};subscriptions.push(sub);return ()=>{sub.closed=true};
+ },value=>visible.push(value));
+ feed.open('2027-01-06');assert.equal(subscriptions[0].week,'2027-01-04');
+ subscriptions[0].receive({me:10,friend:15});
+ // Selected tracker date can be in a previous week without changing the feed.
+ const checkInDate='2026-12-31',selectedWeek=weekStart(checkInDate);
+ const historicalScores={me:20};
+ assert.equal(selectedWeek,'2026-12-28');
+ feed.open('2027-01-06');assert.equal(subscriptions.length,1);
+ historicalScores.me++;
+ assert.equal(feed.value.scores.me,10);
+ subscriptions[0].receive({me:11,friend:15});
+ assert.equal(feed.value.scores.me,11);
+ assert.equal(visible.at(-1).week,'2027-01-04');
+});
+test('board switches at Monday rollover and ignores stale reads from old subscription',()=>{
+ const subscriptions=[];
+ const feed=createWeekScoreFeed((week,receive,failed)=>{
+  const sub={week,receive,failed,closed:false};subscriptions.push(sub);return ()=>{sub.closed=true};
+ });
+ feed.open('2027-01-03');subscriptions[0].receive({me:30});
+ feed.open('2027-01-04');
+ assert.equal(subscriptions[0].closed,true);
+ assert.equal(feed.value.week,'2027-01-04');assert.equal(feed.value.loaded,false);
+ subscriptions[0].receive({me:35});assert.equal(feed.value.loaded,false);
+ subscriptions[1].receive({me:1});assert.equal(feed.value.scores.me,1);
+ feed.reset();assert.equal(subscriptions[1].closed,true);
+ subscriptions[1].receive({me:2});assert.equal(feed.value.week,null);
+});
+test('current-week board can retry a failed read without disturbing other scoring',()=>{
+ const subscriptions=[];
+ const feed=createWeekScoreFeed((week,receive,failed)=>{
+  subscriptions.push({receive,failed});return ()=>{};
+ });
+ feed.open('2027-01-05');subscriptions[0].failed(new Error('permission-denied'));
+ assert.equal(feed.value.loaded,false);assert.ok(feed.value.error);
+ feed.open('2027-01-05');assert.equal(subscriptions.length,1);
+ feed.open('2027-01-05',{retry:true});assert.equal(subscriptions.length,2);
+ assert.equal(feed.value.error,null);subscriptions[1].receive({me:4});assert.equal(feed.value.scores.me,4);
+});
+
+test('leaderboard can browse past weeks independently and defaults to current on re-entry',()=>{
+ const subs=[],feed=createWeekScoreFeed((week,receive)=>{subs.push(week);receive({me:week==='2027-01-04'?12:30});return ()=>{}});
+ const current='2027-01-06',trackerDate='2026-12-22';
+ feed.open(current);assert.equal(feed.value.week,'2027-01-04');assert.equal(feed.value.scores.me,12);
+ feed.open(addDays(feed.value.week,-7));assert.equal(feed.value.week,'2026-12-28');assert.equal(feed.value.scores.me,30);
+ assert.equal(trackerDate,'2026-12-22');
+ // Tab entry invokes the feed with today's date, not the tracker's selection.
+ feed.open(current);assert.equal(feed.value.week,'2027-01-04');assert.equal(feed.value.scores.me,12);
+ assert.deepEqual(subs,['2027-01-04','2026-12-28','2027-01-04']);
+});
