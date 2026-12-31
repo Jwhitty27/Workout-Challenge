@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified() {
+   return request.auth != null && request.auth.token.email_verified == true &&
+      request.auth.token.email is string;
+  }
+  function member() {
+   return verified() && exists(/databases/$(database)/documents/invites/$(request.auth.token.email));
+  }
+  function owner(uid) { return member() && request.auth.uid == uid; }
+  function validWeek(week) { return week.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+  function validProfile(d) {
+   return d.keys().hasOnly(['name','avatar']) && d.keys().hasAll(['name','avatar']) &&
+     d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+     d.avatar is string && d.avatar.size() <= 100000 &&
+     (d.avatar == '' || d.avatar.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+  }
+  function validEntry(d) {
+   return d.keys().hasOnly(['checks']) && d.keys().hasAll(['checks']) &&
+    d.checks is list && d.checks.size() == 28 && d.checks.hasOnly([true,false]);
+  }
+  function dayPoints(c, i) {
+   return (c[i] == true ? 1 : 0) + (c[i+1] == true ? 1 : 0) +
+    (c[i+2] == true ? 1 : 0) + (c[i+3] == true ? 1 : 0);
+  }
+  function actualPoints(c) {
+   return dayPoints(c,0)+dayPoints(c,4)+dayPoints(c,8)+dayPoints(c,12)+
+     dayPoints(c,16)+dayPoints(c,20)+dayPoints(c,24);
+  }
+  function validScore(d) {
+   return d.keys().hasOnly(['points']) && d.keys().hasAll(['points']) &&
+    d.points is int && d.points >= 0 && d.points <= 28;
+  }
+  match /invites/{email} {
+   allow get: if verified() && request.auth.token.email == email;
+   allow list, write: if false;
+  }
+  match /profiles/{uid} {
+   allow read: if member();
+   allow create, update: if owner(uid) && validProfile(request.resource.data);
+   allow delete: if false;
+  }
+  match /weeks/{week}/entries/{uid} {
+   allow get: if owner(uid);
+   allow list: if false;
+   allow create, update: if owner(uid) && validWeek(week) && validEntry(request.resource.data) &&
+     getAfter(/databases/$(database)/documents/weeks/$(week)/scores/$(uid)).data.points ==
+     actualPoints(request.resource.data.checks);
+   allow delete: if false;
+  }
+  match /weeks/{week}/scores/{uid} {
+   allow read: if member();
+   allow create, update: if owner(uid) && validWeek(week) && validScore(request.resource.data) &&
+     validEntry(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data) &&
+     request.resource.data.points ==
+       actualPoints(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data.checks);
+   allow delete: if false;
+  }
+ }
+}
