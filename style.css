@@ -38,7 +38,7 @@ button:not(:disabled):active { transform: scale(.98); }
 .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0 22px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #f4f6f2; font-weight: 850; font-size: 20px; letter-spacing: -.7px; line-height: 1.1; }
 .brand-accent { color: #f4f6f2; }
-.mark { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-size: 26px; font-weight: 900; box-shadow: 0 3px 18px #c9f75920; flex-shrink: 0; }
+.mark { width: 37px; height: 37px; display: block; object-fit: contain; border-radius: 11px; background: #0b0b0d; flex-shrink: 0; box-shadow: 0 3px 18px #c9f75918; }
 .header-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
 #sync { color: var(--muted); font-size: 12px; white-space: nowrap; }
 #settings-btn { min-height: 38px; padding: 8px 13px; font-size: 13px; }
@@ -163,7 +163,7 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #9ba99
   main { padding: 10px 13px 20px; }
   .header { gap: 8px; padding: 6px 0 15px; }
   .brand { font-size: 17px; gap: 8px; }
-  .mark { width: 33px; height: 33px; font-size: 23px; border-radius: 9px; }
+  .mark { width: 33px; height: 33px; border-radius: 9px; }
   .header-right { gap: 5px; }
   #sync { font-size: 11px; }
   #settings-btn { padding: 6px 8px; font-size: 12px; min-height: 34px; }

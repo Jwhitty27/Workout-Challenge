@@ -99,3 +99,7 @@ Acceptance checks: after publishing, verify an existing score stays the same, Wa
 ## v0.4.1 Current-week standings
 
 Opening the Leaderboard tab defaults to the current Monday–Sunday week (Pacific time), regardless of the selected check-in date. Its arrows and This week button can browse or return from previous standings. The Check-in tab keeps its selected historical date, entry, and selected-week summary. The weekly leaderboard has an independent score subscription, refreshed at week rollover when it was showing the current week. All-time standings are unchanged. No Firestore rule or configuration updates are required.
+
+## v0.4.2 App icon
+
+The five-color progress-ring icon is used for the site header, browser favicon, iPhone Home Screen (180×180 PNG via `apple-touch-icon`) and web app manifest (192×192 and 512×512 PNG). Icon filenames are versioned so a new installation uses the new assets. If an existing iPhone Home Screen shortcut retains its earlier icon, remove that shortcut and add the website again from Safari. No Firebase changes required.
