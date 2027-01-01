@@ -56,6 +56,22 @@ export function validInvite(value){return new RegExp('^['+INVITE_ALPHABET+']{24}
 export function generateInvite(random=globalThis.crypto){const bytes=new Uint8Array(24);random.getRandomValues(bytes);return Array.from(bytes,b=>INVITE_ALPHABET[b&31]).join('')}
 export const activeProfiles=profiles=>profiles.filter(p=>p.active!==false);
 
+// Keep full profile names intact for editing and ranking tie-breaks. Only the
+// UI label is shortened. Count every displayed competitor, not just scorers
+// or podium finishers, and compare first names case-insensitively.
+const nameParts=name=>String(name??'').trim().split(/\s+/).filter(Boolean);
+export const firstName=name=>nameParts(name)[0]||'Competitor';
+export function competitorDisplayNames(profiles){
+ const firstKey=name=>firstName(name).normalize('NFC').toLowerCase();
+ const counts=new Map();
+ for(const p of profiles){const key=firstKey(p.name);counts.set(key,(counts.get(key)||0)+1)}
+ return new Map(profiles.map(p=>{
+  const parts=nameParts(p.name),first=firstName(p.name);
+  const initial=parts.length>1&&counts.get(firstKey(p.name))>1?Array.from(parts.at(-1).normalize('NFC'))[0].toUpperCase():'';
+  return [p.id,first+(initial?' '+initial+'.':'')];
+ }));
+}
+
 // Calendar helpers for the daily view. UTC formats the already-Pacific date key.
 export function dayLabel(key){return new Date(key+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'})}
 export function dayIndex(week,key){return Array.from({length:7},(_,i)=>addDays(week,i)).indexOf(key)}

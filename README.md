@@ -1,4 +1,4 @@
-# Workout Challenge — v0.4.3
+# Workout Challenge — v0.4.4
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, at least seven hours of sleep, and meeting your personal water goal. One point per completed checkbox, 5 per day, maximum 35 per week.
 
@@ -107,3 +107,7 @@ The five-color progress-ring icon is used for the site header, browser favicon, 
 ## v0.4.3 Viewport check-in layout
 
 The Check-in screen is locked to the dynamic viewport with safe-area padding, compact sizing for shorter screens, and no page-level scrolling or overscroll. An overflow fallback within the tracker keeps all controls reachable on exceptional viewport or accessibility sizes. The Leaderboard, authentication and Settings remain scrollable when their contents require it. No data model, icon file or security rule changes.
+
+## v0.4.4 First-name display
+
+Competitor-facing labels (greeting, podium, weekly standings and all-time standings) show the first name only, with a last initial if two or more active competitors have the same first name (case-insensitive). The organizer list uses the same rule across all listed profiles, including suspended profiles. The final token of the stored full name is used for the last initial; a single-word name cannot supply a last initial. Identical first names and last initials remain identical labels, with profile photos and existing account identifiers distinguishing accounts. Labels are recalculated from the live profile roster, regardless of points or selected week. Full names remain editable in Settings; underlying profile data, ranking order, Firebase Security Rules and existing scores are unchanged. The DEV demo has two fictional competitors named Alex to illustrate the distinction.

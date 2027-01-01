@@ -1,5 +1,5 @@
-import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores,createWeekScoreFeed,updateViewportMode} from './core.js?v=0.4.3';
-import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.3';
+import {GOALS,DAYS,GOALS_PER_DAY,MAX_POINTS,blankWeek,points,dateKey,addDays,weekStart,weekLabel,rankProfiles,isValidWeek,activeProfiles,normalizeInvite,validInvite,generateInvite,dayLabel,dayIndex,latestSelectableDay,upgradeChecks,sumWeeklyScores,createWeekScoreFeed,updateViewportMode,firstName,competitorDisplayNames} from './core.js?v=0.4.4';
+import {FIREBASE_CONFIG,environment} from './firebase-config.js?v=0.4.4';
 const $=id=>document.getElementById(id);
 const show=(id,visible=true)=>$(id).hidden=!visible;
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
@@ -22,13 +22,14 @@ const boardFeed=createWeekScoreFeed((week,receive,failed)=>{
  if(state.demo){receive(demoScoresForWeek(week));return ()=>{}}
  return state.cloud.scores(week,receive,error=>{console.error(error);failed(error)});
 },()=>{renderNavigation();renderLeaderboard()});
-function avatar(p){if(p?.avatar&&p.avatar.length<=100000&&safeAvatar.test(p.avatar)){const n=el('img','avatar');n.src=p.avatar;n.alt='';return n}return el('span','avatar',(p?.name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase())}
+function avatar(p,label=firstName(p?.name)){if(p?.avatar&&p.avatar.length<=100000&&safeAvatar.test(p.avatar)){const n=el('img','avatar');n.src=p.avatar;n.alt='';return n}return el('span','avatar',label.split(/\s+/).filter(Boolean).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase())}
+function activeDisplayNames(){return competitorDisplayNames(activeProfiles(state.profiles))}
 function currentProfile(){return state.profiles.find(p=>p.id===state.user?.uid)||{name:state.user?.displayName||'Competitor',avatar:''}}
 function rankList(){return rankProfiles(activeProfiles(state.profiles),state.scores)}
 function render(){
  const today=dateKey();
  renderNavigation(today);
- const name=currentProfile().name.split(/\s+/)[0];$('welcome').textContent='Hi, '+name;
+ const name=activeDisplayNames().get(state.user?.uid)||firstName(currentProfile().name);$('welcome').textContent='Hi, '+name;
  const total=points(state.checks);$('score').textContent=state.entryLoaded?total:'—';
  $('progress-fill').style.width=(total/MAX_POINTS*100)+'%';
  $('completion-text').textContent=state.entryLoaded?Math.round(total/MAX_POINTS*100)+'%':'—';
@@ -81,37 +82,37 @@ function renderLeaderboard(){
  $('leaderboard-subtitle').textContent=(week===weekStart()?'Current week · ':'Live scores · ')+weekLabel(week);
  if(board.error){msg('leaderboard-status','Could not load this week’s scores. Select the week again to retry.',true);return}
  if(!state.profileLoaded||!board.loaded){msg('leaderboard-status','Loading scores…');return}
- const ranking=rankProfiles(activeProfiles(state.profiles),board.scores);
+ const ranking=rankProfiles(activeProfiles(state.profiles),board.scores),names=activeDisplayNames();
  if(!ranking.length){msg('leaderboard-status','No competitors have joined yet.');return}
  msg('leaderboard-status','');
  const top=ranking.slice(0,3),podiumOrder=top.length===3?[top[1],top[0],top[2]]:top;
  $('podium').dataset.count=top.length;
  for(const p of podiumOrder){
   const card=el('article','podium-card'+(p.rank===1?' first':''));card.dataset.rank=p.rank;
-  const identity=el('div','podium-identity'),name=el('strong','podium-name',p.name);
+  const identity=el('div','podium-identity'),name=el('strong','podium-name',names.get(p.id));
   if(p.id===state.user?.uid)name.append(el('span','you','You'));
-  identity.append(avatar(p),name);
+  identity.append(avatar(p,names.get(p.id)),name);
   const base=el('div','podium-base'),score=el('div','podium-points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
   base.append(el('span','rank-number','#'+p.rank),score);card.append(identity,base);$('podium').append(card)
  }
  for(const p of ranking.slice(3)){
-  const row=el('div','rank-row'),name=el('strong','name',p.name);if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
+  const row=el('div','rank-row'),name=el('strong','name',names.get(p.id));if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
   const score=el('span','points');score.append(el('strong','',String(p.points)),el('span','',' / '+MAX_POINTS));
-  row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);$('ranking-list').append(row)
+  row.append(el('span','rank-number','#'+p.rank),avatar(p,names.get(p.id)),name,score);$('ranking-list').append(row)
  }
 }
 function renderAllTime(){
  const list=$('alltime-list');list.replaceChildren();
  if(state.allTimeError){msg('alltime-status',state.allTimeError,true);return}
  if(!state.allTimeLoaded||!state.profileLoaded){msg('alltime-status','Loading all-time scores…');return}
- const ranking=rankProfiles(activeProfiles(state.profiles),state.allTimeScores,Number.MAX_SAFE_INTEGER);
+ const ranking=rankProfiles(activeProfiles(state.profiles),state.allTimeScores,Number.MAX_SAFE_INTEGER),names=activeDisplayNames();
  if(!ranking.length){msg('alltime-status','No competitors have joined yet.');return}
  msg('alltime-status','');
  for(const p of ranking){
-  const row=el('div','rank-row alltime-row'),name=el('strong','name',p.name),score=el('span','points');
+  const row=el('div','rank-row alltime-row'),name=el('strong','name',names.get(p.id)),score=el('span','points');
   row.dataset.rank=p.rank;if(p.id===state.user?.uid)name.append(el('span','you',' · You'));
   score.append(el('strong','',p.points.toLocaleString('en-US')),el('span','',' pts'));
-  row.append(el('span','rank-number','#'+p.rank),avatar(p),name,score);list.append(row)
+  row.append(el('span','rank-number','#'+p.rank),avatar(p,names.get(p.id)),name,score);list.append(row)
  }
 }
 function startAllTime(){
@@ -212,7 +213,11 @@ $('prev').addEventListener('click',()=>state.page==='tracker'?chooseDate(addDays
 $('next').addEventListener('click',()=>state.page==='tracker'?chooseDate(addDays(state.day,1)):chooseBoardWeek(addDays(boardFeed.value.week||weekStart(),7)));
 $('current').addEventListener('click',()=>state.page==='tracker'?chooseDate(dateKey()):chooseBoardWeek(weekStart()));
 for(const button of document.querySelectorAll('[data-page]'))button.addEventListener('click',()=>setPage(button.dataset.page));
-function previewAvatar(name){$('profile-preview').replaceChildren(avatar({name,avatar:pendingAvatar}))}
+function previewAvatar(name){
+ const id=state.user?.uid,profile={id,name,avatar:pendingAvatar};
+ const names=competitorDisplayNames([...activeProfiles(state.profiles).filter(p=>p.id!==id),profile]);
+ $('profile-preview').replaceChildren(avatar(profile,names.get(id)));
+}
 $('settings-btn').addEventListener('click',()=>{const p=currentProfile();pendingAvatar=p.avatar||'';$('display-name').value=p.name;$('avatar-input').value='';previewAvatar(p.name);$('account-email').textContent=state.demo?'Demo account':'Signed in as '+state.user.email;show('account-reset',!state.demo);show('organizer-panel',state.admin&&!state.demo);msg('profile-status','');$('settings').showModal();if(state.admin&&!state.demo)loadOrganizer()});
 $('display-name').addEventListener('input',()=>previewAvatar($('display-name').value));
 $('close-settings').addEventListener('click',()=>{if(!profileBusy)$('settings').close()});
@@ -238,10 +243,10 @@ async function loadOrganizer(){
   $('organizer-code').textContent=organizerCode||'Not generated';
   $('rotate-code').textContent=organizerCode?'Rotate invitation code':'Generate invitation code';
   $('member-list').replaceChildren();
-  const members=data.members.sort((a,b)=>a.email.localeCompare(b.email));
+  const members=data.members.sort((a,b)=>a.email.localeCompare(b.email)),names=competitorDisplayNames(state.profiles);
   for(const m of members){
    const p=state.profiles.find(p=>p.id===m.id),row=el('div','member-row'),info=el('div','member-info');
-   info.append(el('strong','',p?.name||'Pending profile'),el('span','muted',m.email),el('span','muted',m.active?'Active':'Suspended'));
+   info.append(el('strong','',names.get(p?.id)||'Pending profile'),el('span','muted',m.email),el('span','muted',m.active?'Active':'Suspended'));
    const button=el('button','secondary',m.active?'Suspend':'Restore');button.type='button';button.disabled=m.id===state.user.uid;
    button.addEventListener('click',async()=>{
     if(organizerBusy||!state.admin)return;
@@ -288,18 +293,18 @@ function demoScoresForWeek(week){
 function loadDemoWeek(){state.checks=upgradeChecks(demoRead(state.week,blankWeek()))||blankWeek();state.scores=demoScoresForWeek(state.week);state.entryLoaded=true;state.scoreLoaded=true;updateDemoAllTime();render()}
 function saveDemoWeek(){demoWrite(state.week,state.checks);updateDemoAllTime();if(boardFeed.value.week===state.week)boardFeed.open(state.week,{force:true})}
 function startDemo(){
- if(!isDev)return;state.demo=true;state.user={uid:'demo',displayName:'You'};state.ready=true;state.profileLoaded=true;state.profiles=[{id:'demo',...demoRead('profile',{name:'You',avatar:''})},{id:'demoA',name:'Alex',avatar:''},{id:'demoB',name:'Jordan',avatar:''},{id:'demoC',name:'Casey',avatar:''},{id:'demoD',name:'Taylor',avatar:''}];state.week=weekStart();state.day=dateKey();state.lastToday=state.day;displayScreen('app');status('Demo mode');$('footer-note').textContent='Demo · Fictional competitors · Local data only';setPage('tracker');loadWeek();
+ if(!isDev)return;state.demo=true;state.user={uid:'demo',displayName:'You'};state.ready=true;state.profileLoaded=true;state.profiles=[{id:'demo',...demoRead('profile',{name:'You',avatar:''})},{id:'demoA',name:'Alex Rivera',avatar:''},{id:'demoB',name:'Jordan Kim',avatar:''},{id:'demoC',name:'Casey Lee',avatar:''},{id:'demoD',name:'Alex Morgan',avatar:''}];state.week=weekStart();state.day=dateKey();state.lastToday=state.day;displayScreen('app');status('Demo mode');$('footer-note').textContent='Demo · Fictional competitors · Local data only';setPage('tracker');loadWeek();
 }
 $('setup-demo').addEventListener('click',startDemo);
 async function boot(){
- show('dev-banner',isDev);$('version').textContent='v0.4.3'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
+ show('dev-banner',isDev);$('version').textContent='v0.4.4'+(isDev?'-dev':'');$('footer-note').textContent='Friends-only challenge · Honor system';status('');
  if(isDev&&new URLSearchParams(location.search).get('preview')==='1'){startDemo();return}
  const config=FIREBASE_CONFIG[env];const other=FIREBASE_CONFIG[isDev?'production':'development'];
  if(env==='unknown'||!config?.projectId||!config?.apiKey||!config?.appId||config.projectId===other?.projectId){
   displayScreen('setup');show('setup-demo',isDev);msg('setup-message',env==='unknown'?'This host is not authorized for this app.':config?.projectId===other?.projectId&&config?'Development and production require different Firebase projects.':'Add the Firebase web configuration for this environment to enable sign-in and live scores.');return
  }
  displayScreen('auth');show('auth-form',false);msg('auth-status','Connecting to Firebase…');
- try{const {connect}=await import('./cloud.js?v=0.4.3');state.cloud=connect(config);state.cloud.observe(authChanged)}
+ try{const {connect}=await import('./cloud.js?v=0.4.4');state.cloud=connect(config);state.cloud.observe(authChanged)}
  catch(e){console.error(e);displayScreen('setup');msg('setup-message','Could not connect to Firebase. Check your network and project configuration.',true);show('setup-demo',isDev)}
 }
 function refreshToday(){
