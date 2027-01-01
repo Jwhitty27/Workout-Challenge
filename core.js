@@ -3,6 +3,10 @@ export const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 export const ZONE='America/Los_Angeles';
 export const GOALS_PER_DAY=GOALS.length;
 export const MAX_POINTS=GOALS_PER_DAY*DAYS.length;
+export const CHALLENGE_YEAR=2027;
+export const CHALLENGE_START='2027-01-01';
+export const CHALLENGE_END='2027-12-31';
+export const CHALLENGE_MAX_POINTS=365*GOALS_PER_DAY;
 export const blankWeek=()=>Array(MAX_POINTS).fill(false);
 export const points=checks=>Array.isArray(checks)?checks.filter(v=>v===true).length:0;
 export function dateKey(date=new Date()){
@@ -16,11 +20,53 @@ export function addDays(key,offset){
 export function weekStart(key=dateKey()){
  const day=new Date(key+'T12:00:00Z').getUTCDay();return addDays(key,-((day+6)%7));
 }
-export function weekLabel(key){
+function rangeLabel(key,end){
  const fmt=(d,opts)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',...opts});
- const end=addDays(key,6);
  const sameYear=key.slice(0,4)===end.slice(0,4);
  return fmt(key,{month:'short',day:'numeric',...(!sameYear?{year:'numeric'}:{})})+' – '+fmt(end,{month:'short',day:'numeric',year:'numeric'});
+}
+export function weekLabel(key){return rangeLabel(key,addDays(key,6))}
+export const FIRST_CHALLENGE_WEEK=weekStart(CHALLENGE_START);
+export const LAST_CHALLENGE_WEEK=weekStart(CHALLENGE_END);
+export function isChallengeDay(key){
+ if(typeof key!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(key)||key<CHALLENGE_START||key>CHALLENGE_END)return false;
+ const d=new Date(key+'T12:00:00Z');
+ return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===key;
+}
+export function isChallengeWeek(key){
+ if(typeof key!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(key)||key<FIRST_CHALLENGE_WEEK||key>LAST_CHALLENGE_WEEK)return false;
+ const d=new Date(key+'T12:00:00Z');
+ return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===key&&d.getUTCDay()===1;
+}
+export const challengeDay=(key=dateKey())=>key<CHALLENGE_START?CHALLENGE_START:key>CHALLENGE_END?CHALLENGE_END:key;
+export const challengeWeek=(key=dateKey())=>weekStart(challengeDay(key));
+export const challengeWeekLabel=week=>rangeLabel(challengeDay(week),challengeDay(addDays(week,6)));
+export const isBoundaryWeek=week=>week===FIRST_CHALLENGE_WEEK||week===LAST_CHALLENGE_WEEK;
+export const latestChallengeDay=(today=dateKey())=>challengeDay(addDays(challengeWeek(today),6));
+export function challengeWeekMax(week){
+ return isChallengeWeek(week)?DAYS.filter((_,i)=>isChallengeDay(addDays(week,i))).length*GOALS_PER_DAY:0;
+}
+export function canCheckIn(week,index,today=dateKey()){
+ if(!isChallengeWeek(week)||!Number.isInteger(index)||index<0||index>=MAX_POINTS)return false;
+ const day=addDays(week,Math.floor(index/GOALS_PER_DAY));
+ return isChallengeDay(day)&&day<=today;
+}
+export function challengeWeekPoints(week,checks){
+ if(!isChallengeWeek(week)||!isValidWeek(checks))return 0;
+ return points(checks.filter((_,i)=>isChallengeDay(addDays(week,Math.floor(i/GOALS_PER_DAY)))));
+}
+// Boundary weeks need a certified season score because older documents may
+// contain points from an adjacent year. Raw private check-ins remain intact.
+export function challengeScore(week,checks){
+ return {points:challengeWeekPoints(week,checks),...(isBoundaryWeek(week)?{season:CHALLENGE_YEAR}:{})};
+}
+export function eligibleChallengePoints(week,record){
+ if(!isChallengeWeek(week)||!record||!Number.isInteger(record.points)||record.points<0||record.points>challengeWeekMax(week))return null;
+ if(isBoundaryWeek(week)&&record.season!==CHALLENGE_YEAR)return null;
+ return record.points;
+}
+export function sumChallengeScores(records){
+ return sumWeeklyScores(records.filter(r=>eligibleChallengePoints(r.week,r)!==null));
 }
 export function rankProfiles(profiles,scores,maxPoints=MAX_POINTS){
  const ordered=profiles.map(p=>({...p,points:Number.isInteger(scores[p.id])&&scores[p.id]>=0&&scores[p.id]<=maxPoints?scores[p.id]:0})).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));

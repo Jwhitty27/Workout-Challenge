@@ -1,4 +1,4 @@
-# Workout Challenge — v0.4.4
+# Workout Challenge — v0.4.5
 
 Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following your own diet, at least seven hours of sleep, and meeting your personal water goal. One point per completed checkbox, 5 per day, maximum 35 per week.
 
@@ -6,7 +6,7 @@ Friends' fitness challenge tracking 10,000 steps, a 40-minute workout, following
 
 - Static responsive HTML/CSS/JavaScript, like Billable. No bundler or runtime server.
 - Monday–Sunday challenge weeks use America/Los_Angeles for consistency across competitors; prior weeks can be viewed and edited, future days cannot be checked off in the interface.
-- Daily check-in with date arrows and seven-day selector, weekly scores and a weekly leaderboard with top-three podium and all-time leaderboard with lifetime point totals. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
+- Daily check-in with date arrows and seven-day selector, weekly scores and a weekly leaderboard with top-three podium and all-time leaderboard with 2027 challenge point totals. Equal scores share the same competition rank (1, 2, 2, 4); tied podium slots are sorted by name, then user ID. Anyone with a profile but no check-ins has 0 points.
 - Firebase email/password registration, verified email, password reset, shared invitation code, organizer controls, editable name and profile picture.
 - Profile photos are center-cropped to 192×192 JPEG on the device and capped at 100 KB in Firestore. This avoids requiring Cloud Storage or a separate bucket; images are visible to invited competitors.
 - A DEV-only demo includes fictional competitors and local check-ins; no demo data is sent to Firebase.
@@ -111,3 +111,13 @@ The Check-in screen is locked to the dynamic viewport with safe-area padding, co
 ## v0.4.4 First-name display
 
 Competitor-facing labels (greeting, podium, weekly standings and all-time standings) show the first name only, with a last initial if two or more active competitors have the same first name (case-insensitive). The organizer list uses the same rule across all listed profiles, including suspended profiles. The final token of the stored full name is used for the last initial; a single-word name cannot supply a last initial. Identical first names and last initials remain identical labels, with profile photos and existing account identifiers distinguishing accounts. Labels are recalculated from the live profile roster, regardless of points or selected week. Full names remain editable in Settings; underlying profile data, ranking order, Firebase Security Rules and existing scores are unchanged. The DEV demo has two fictional competitors named Alex to illustrate the distinction.
+
+## v0.4.5 2027 challenge date limits
+
+**Publish the updated Firestore rules in the matching Firebase project before testing live boundary-week check-ins.** DEV uses its own Firebase project; wait for DEV acceptance before deploying the production app and production rules together. The DEV demo (?preview=1) does not require Firebase.
+
+The challenge runs January 1–December 31, 2027 (Pacific time). The check-in arrows and seven-day strip cannot select dates outside 2027. Future dates within the current challenge week remain viewable but may not be checked off. Leaderboard week navigation clamps to 53 Monday-based weeks intersecting the challenge. The launch week (Jan 1–3) caps at 15 points; the last week (Dec 27–31) caps at 25 points. All other weeks cap at 35; annual maximum is 1,825. All-time totals are for 2027 only.
+
+Existing data is **not deleted**. Whole weeks outside 2027 are excluded from rankings and cannot be modified under the new rules. The private entry retains the full 35-Boolean array, including any saved out-of-year checkboxes in the two boundary weeks. Frozen adjacent-year checkboxes cannot be modified (a legacy 28-Boolean entry can be losslessly upgraded). Boundary-week score documents require `{points: eligibleTotal, season: 2027}`; interior weeks retain `{points}`. The new rules enforce exact allowed week keys, boundary-day immutability, eligible score caps, and atomic agreement with private entries. Existing untagged boundary-week totals are intentionally excluded until the owner signs in on the new version and reconciles their own entry; no other participant or organizer reads private check-ins. An existing first-week record with Jan 1 check-ins is preserved and its 2027-only points recalculated. Old cached clients cannot submit boundary-week writes under the new rules. No invite, member, profile, or Firebase configuration changes.
+
+Acceptance: confirm Dec 28–31, 2026 are disabled in the first strip, Previous day on Jan 1 and Previous week on the first board are disabled, Jan 1 goals can be checked and unchecked, the first-week maximum is 15, both boards adjust by one per goal, and previously entered 2026 points are not counted. Test the final week, owner-only boundary backfill, and invalid writes against published rules or the Firestore emulator. Unit tests do not compile or exercise Firebase Security Rules.

@@ -173,3 +173,72 @@ test('single names, same last initials, whitespace and case-normalized Unicode n
  assert.equal(names.get('e'),'E\u0301milie C.');
  assert.equal(firstName('   '),'Competitor');
 });
+
+import {CHALLENGE_START,CHALLENGE_END,FIRST_CHALLENGE_WEEK,LAST_CHALLENGE_WEEK,CHALLENGE_MAX_POINTS,isChallengeDay,isChallengeWeek,challengeDay,challengeWeek,challengeWeekLabel,latestChallengeDay,challengeWeekMax,canCheckIn,challengeWeekPoints,challengeScore,eligibleChallengePoints,sumChallengeScores} from '../core.js';
+test('date selection is restricted to 2027, including the first and last partial week',()=>{
+ assert.equal(challengeDay('2026-12-31'),CHALLENGE_START);
+ assert.equal(challengeDay('2028-01-01'),CHALLENGE_END);
+ assert.equal(challengeWeek('2026-12-20'),FIRST_CHALLENGE_WEEK);
+ assert.equal(challengeWeek('2028-01-02'),LAST_CHALLENGE_WEEK);
+ for(const day of ['2026-12-31','2028-01-01','2027-02-30','2027-13-01','bad'])assert.equal(isChallengeDay(day),false);
+ assert.equal(isChallengeDay('2027-01-01'),true);assert.equal(isChallengeDay('2027-12-31'),true);
+ assert.equal(isChallengeWeek('2026-12-21'),false);assert.equal(isChallengeWeek('2028-01-03'),false);
+ assert.equal(isChallengeWeek('2027-01-02'),false);assert.equal(isChallengeWeek('2027-03-32'),false);
+ assert.equal(latestChallengeDay('2027-12-31'),CHALLENGE_END);
+ assert.equal(latestChallengeDay('2028-01-02'),CHALLENGE_END);
+ assert.match(challengeWeekLabel(FIRST_CHALLENGE_WEEK),/^Jan 1.*Jan 3, 2027$/);
+ assert.match(challengeWeekLabel(LAST_CHALLENGE_WEEK),/^Dec 27.*Dec 31, 2027$/);
+});
+test('check-in writes reject out-of-season, future and invalid indexes',()=>{
+ const start=FIRST_CHALLENGE_WEEK,end=LAST_CHALLENGE_WEEK;
+ for(let i=0;i<20;i++)assert.equal(canCheckIn(start,i,'2027-01-01'),false);
+ for(let i=20;i<25;i++)assert.equal(canCheckIn(start,i,'2027-01-01'),true);
+ for(let i=25;i<35;i++)assert.equal(canCheckIn(start,i,'2027-01-01'),false);
+ for(let i=25;i<35;i++)assert.equal(canCheckIn(end,i,'2028-01-02'),false);
+ for(let i=0;i<25;i++)assert.equal(canCheckIn(end,i,'2027-12-31'),true);
+ for(const i of [-1,35,1.5,NaN,'1'])assert.equal(canCheckIn(start,i,'2027-01-03'),false);
+ assert.equal(canCheckIn('2026-12-21',1,'2027-01-01'),false);
+ assert.equal(canCheckIn('2028-01-03',1,'2028-01-05'),false);
+ assert.equal(canCheckIn(start,20,'2026-12-31'),false);
+});
+test('partial-week points are masked without changing any stored check-ins',()=>{
+ const checks=Array(35).fill(true),copy=[...checks];
+ assert.equal(challengeWeekMax(FIRST_CHALLENGE_WEEK),15);
+ assert.equal(challengeWeekMax('2027-01-04'),35);
+ assert.equal(challengeWeekMax(LAST_CHALLENGE_WEEK),25);
+ assert.equal(challengeWeekMax('2026-12-21'),0);
+ assert.deepEqual(challengeScore(FIRST_CHALLENGE_WEEK,checks),{points:15,season:2027});
+ assert.deepEqual(challengeScore(LAST_CHALLENGE_WEEK,checks),{points:25,season:2027});
+ assert.deepEqual(challengeScore('2027-01-04',checks),{points:35});
+ assert.deepEqual(checks,copy);
+ const legacy=upgradeChecks(Array(28).fill(true));
+ assert.equal(challengeWeekPoints(FIRST_CHALLENGE_WEEK,legacy),12);
+ assert.equal(challengeWeekPoints(LAST_CHALLENGE_WEEK,legacy),20);
+ assert.equal(points(legacy),28);
+});
+test('year totals include only valid 2027 weeks and verified boundary-week scores',()=>{
+ const records=[{week:'2026-12-21',uid:'a',points:35},{week:FIRST_CHALLENGE_WEEK,uid:'a',points:12},{week:FIRST_CHALLENGE_WEEK,uid:'a',points:7,season:2027},{week:'2027-01-04',uid:'a',points:35},{week:LAST_CHALLENGE_WEEK,uid:'a',points:25,season:2027},{week:'2028-01-03',uid:'a',points:35},{week:'2027-01-05',uid:'a',points:35}];
+ assert.equal(eligibleChallengePoints(FIRST_CHALLENGE_WEEK,{points:10}),null);
+ assert.equal(eligibleChallengePoints(FIRST_CHALLENGE_WEEK,{points:16,season:2027}),null);
+ assert.equal(eligibleChallengePoints(LAST_CHALLENGE_WEEK,{points:26,season:2027}),null);
+ assert.equal(eligibleChallengePoints(FIRST_CHALLENGE_WEEK,{points:5,season:2027}),5);
+ assert.equal(sumChallengeScores(records).a,67);
+ const all=[];
+ for(let w=FIRST_CHALLENGE_WEEK;w<=LAST_CHALLENGE_WEEK;w=addDays(w,7))all.push({week:w,uid:'a',...challengeScore(w,Array(35).fill(true))});
+ assert.equal(all.length,53);
+ assert.equal(CHALLENGE_MAX_POINTS,1825);
+ assert.equal(sumChallengeScores(all).a,CHALLENGE_MAX_POINTS);
+});
+import {readFileSync} from 'node:fs';
+test('Firestore allowed Monday keys exactly match all 53 challenge weeks',()=>{
+ const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
+ const valid=rules.match(/function validWeek\(week\)\s*\{\s*return week in \[([\s\S]*?)\]/);
+ assert.ok(valid);
+ const keys=Array.from(valid[1].matchAll(/'([0-9-]+)'/g),m=>m[1]);
+ const expected=[];for(let w=FIRST_CHALLENGE_WEEK;w<=LAST_CHALLENGE_WEEK;w=addDays(w,7))expected.push(w);
+ assert.deepEqual(keys,expected);
+ assert.ok(keys.every(isChallengeWeek));
+ assert.match(rules,/firstWeek\(week\) \? 15 : lastWeek\(week\) \? 25 : 35/);
+ assert.match(rules,/frozenOutsideDates\(week,uid,request.resource.data.checks\)/);
+ assert.match(rules,/d.season == 2027/);
+});
