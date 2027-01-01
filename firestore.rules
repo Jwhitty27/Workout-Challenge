@@ -32,7 +32,23 @@ service cloud.firestore {
       exists(/databases/$(database)/documents/challenge/config) &&
       d.joinCode == get(/databases/$(database)/documents/challenge/config).data.code);
   }
-  function validWeek(week) { return week.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+  // Only the 53 Monday keys that intersect the 2027 challenge.
+  function validWeek(week) {
+   return week in [
+     '2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01',
+     '2027-02-08', '2027-02-15', '2027-02-22', '2027-03-01', '2027-03-08', '2027-03-15',
+     '2027-03-22', '2027-03-29', '2027-04-05', '2027-04-12', '2027-04-19', '2027-04-26',
+     '2027-05-03', '2027-05-10', '2027-05-17', '2027-05-24', '2027-05-31', '2027-06-07',
+     '2027-06-14', '2027-06-21', '2027-06-28', '2027-07-05', '2027-07-12', '2027-07-19',
+     '2027-07-26', '2027-08-02', '2027-08-09', '2027-08-16', '2027-08-23', '2027-08-30',
+     '2027-09-06', '2027-09-13', '2027-09-20', '2027-09-27', '2027-10-04', '2027-10-11',
+     '2027-10-18', '2027-10-25', '2027-11-01', '2027-11-08', '2027-11-15', '2027-11-22',
+     '2027-11-29', '2027-12-06', '2027-12-13', '2027-12-20', '2027-12-27'
+   ];
+  }
+  function firstWeek(week) { return week == '2026-12-28'; }
+  function lastWeek(week) { return week == '2027-12-27'; }
+  function boundaryWeek(week) { return firstWeek(week) || lastWeek(week); }
   function validProfile(d) {
    return d.keys().hasOnly(['name','avatar','active']) && d.keys().hasAll(['name','avatar']) &&
      (!('active' in d) || d.active is bool) &&
@@ -48,13 +64,32 @@ service cloud.firestore {
    return (c[i] == true ? 1 : 0) + (c[i+1] == true ? 1 : 0) +
     (c[i+2] == true ? 1 : 0) + (c[i+3] == true ? 1 : 0) + (c[i+4] == true ? 1 : 0);
   }
-  function actualPoints(c) {
-   return dayPoints(c,0)+dayPoints(c,5)+dayPoints(c,10)+dayPoints(c,15)+
-     dayPoints(c,20)+dayPoints(c,25)+dayPoints(c,30);
+  function actualPoints(week,c) {
+   return (firstWeek(week) ? 0 : dayPoints(c,0)+dayPoints(c,5)+dayPoints(c,10)+dayPoints(c,15)) +
+    dayPoints(c,20) + (lastWeek(week) ? 0 : dayPoints(c,25)+dayPoints(c,30));
   }
-  function validScore(d) {
-   return d.keys().hasOnly(['points']) && d.keys().hasAll(['points']) &&
-    d.points is int && d.points >= 0 && d.points <= 35;
+  function maxPoints(week) { return firstWeek(week) ? 15 : lastWeek(week) ? 25 : 35; }
+  function validScore(week,d) {
+   return (boundaryWeek(week) ?
+      (d.keys().hasOnly(['points','season']) && d.keys().hasAll(['points','season']) && d.season == 2027) :
+      (d.keys().hasOnly(['points']) && d.keys().hasAll(['points']))) &&
+    d.points is int && d.points >= 0 && d.points <= maxPoints(week);
+  }
+  // Freeze adjacent-year days. Existing 35- and legacy 28-checkbox records
+  // can be preserved during migration, but no new out-of-season goal is allowed.
+  function sameDay(c,i,old,j) {
+   return old.size() == 35 ?
+     (c[i] == old[i] && c[i+1] == old[i+1] && c[i+2] == old[i+2] && c[i+3] == old[i+3] && c[i+4] == old[i+4]) :
+     old.size() == 28 ?
+     (c[i] == old[j] && c[i+1] == old[j+1] && c[i+2] == old[j+2] && c[i+3] == old[j+3] && c[i+4] == false) :
+     dayPoints(c,i) == 0;
+  }
+  function frozenOutsideDates(week,uid,c) {
+   let entryPath = /databases/$(database)/documents/weeks/$(week)/entries/$(uid);
+   let old = exists(entryPath) ? get(entryPath).data.checks : [];
+   return (!firstWeek(week) || (sameDay(c,0,old,0) && sameDay(c,5,old,4) &&
+     sameDay(c,10,old,8) && sameDay(c,15,old,12))) &&
+    (!lastWeek(week) || (sameDay(c,25,old,20) && sameDay(c,30,old,24)));
   }
   match /admins/{email} {
    allow get: if verified() && request.auth.token.email == email;
@@ -94,8 +129,10 @@ service cloud.firestore {
    allow get: if owner(uid);
    allow list: if false;
    allow create, update: if owner(uid) && validWeek(week) && validEntry(request.resource.data) &&
+     (!boundaryWeek(week) || frozenOutsideDates(week,uid,request.resource.data.checks)) &&
+     validScore(week,getAfter(/databases/$(database)/documents/weeks/$(week)/scores/$(uid)).data) &&
      getAfter(/databases/$(database)/documents/weeks/$(week)/scores/$(uid)).data.points ==
-     actualPoints(request.resource.data.checks);
+     actualPoints(week,request.resource.data.checks);
   }
   // Dedicated score collections contain only shared point totals. No group writes.
   match /{path=**}/scores/{uid} {
@@ -103,10 +140,10 @@ service cloud.firestore {
   }
   match /weeks/{week}/scores/{uid} {
    allow read: if member();
-   allow create, update: if owner(uid) && validWeek(week) && validScore(request.resource.data) &&
+   allow create, update: if owner(uid) && validWeek(week) && validScore(week,request.resource.data) &&
      validEntry(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data) &&
      request.resource.data.points ==
-       actualPoints(getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data.checks);
+       actualPoints(week,getAfter(/databases/$(database)/documents/weeks/$(week)/entries/$(uid)).data.checks);
   }
  }
 }
