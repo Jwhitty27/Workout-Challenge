@@ -144,3 +144,32 @@ test('production and development use separate registered Firebase projects',()=>
  assert.notEqual(FIREBASE_CONFIG.production.projectId,FIREBASE_CONFIG.development.projectId);
  assert.notEqual(FIREBASE_CONFIG.production.appId,FIREBASE_CONFIG.development.appId);
 });
+
+import {competitorDisplayNames,firstName} from '../core.js';
+test('unique first names are shown alone; duplicate first names get last initials across the whole roster',()=>{
+ const profiles=[{id:'a',name:'Alex Rivera'},{id:'b',name:'Jordan Kim'},{id:'c',name:'Casey Lee'},{id:'d',name:'Alex Morgan'},{id:'e',name:'  tAYLOR   Ann   Park '},{id:'f',name:'Taylor Xu'}];
+ const names=competitorDisplayNames(profiles);
+ assert.deepEqual([...names.values()],['Alex R.','Jordan','Casey','Alex M.','tAYLOR P.','Taylor X.']);
+ const weekly=rankProfiles(profiles,{a:25,b:20,c:15,d:0});
+ const allTime=rankProfiles(profiles,{a:25,d:123},Number.MAX_SAFE_INTEGER);
+ assert.equal(names.get(weekly[0].id),'Alex R.');
+ assert.equal(names.get(allTime[0].id),'Alex M.');
+ assert.equal(profiles[0].name,'Alex Rivera');
+});
+test('name labels update for new, renamed, suspended and restored competitors',()=>{
+ const a={id:'a',name:'Justin West'},b={id:'b',name:'Justin Smith'};
+ assert.equal(competitorDisplayNames([a]).get('a'),'Justin');
+ assert.equal(competitorDisplayNames([a,b]).get('a'),'Justin W.');
+ assert.equal(competitorDisplayNames(activeProfiles([a,{...b,active:false}])).get('a'),'Justin');
+ assert.equal(competitorDisplayNames([a,{...b,active:true}]).get('b'),'Justin S.');
+ assert.equal(competitorDisplayNames([a,{...b,name:'Jake Smith'}]).get('a'),'Justin');
+});
+test('single names, same last initials, whitespace and case-normalized Unicode names are safe',()=>{
+ const names=competitorDisplayNames([{id:'a',name:'Sam'},{id:'b',name:' sam  Smith '},{id:'c',name:'Sam Scott'},{id:'d',name:'Émilie Martin'},{id:'e',name:'E\u0301milie Chen'}]);
+ assert.equal(names.get('a'),'Sam');
+ assert.equal(names.get('b'),'sam S.');
+ assert.equal(names.get('c'),'Sam S.');
+ assert.equal(names.get('d'),'Émilie M.');
+ assert.equal(names.get('e'),'E\u0301milie C.');
+ assert.equal(firstName('   '),'Competitor');
+});
