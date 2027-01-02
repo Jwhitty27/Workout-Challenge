@@ -23,6 +23,21 @@ export function validGoalSettings(d){
 export function normalizeGoalSettings(data){
  return validGoalSettings(data)?{...data}:{...DEFAULT_GOAL_SETTINGS};
 }
+// Older documents contain only the original five settings. Sharing must be
+// explicitly true; missing, malformed or legacy records never opt users in.
+export function readGoalPreferences(data){
+ const targets=data&&typeof data==='object'&&!Array.isArray(data)?Object.fromEntries(goalKeys.map(k=>[k,data[k]])):null;
+ const valid=validGoalSettings(targets);
+ return {settings:valid?targets:{...DEFAULT_GOAL_SETTINGS},shareGoals:valid&&data?.shareGoals===true};
+}
+export function sharedGoalSettings(data){
+ const prefs=readGoalPreferences(data);
+ return prefs.shareGoals?prefs.settings:null;
+}
+export function goalPreferenceRecord(settings,shareGoals){
+ if(!validGoalSettings(settings)||typeof shareGoals!=='boolean')return null;
+ return {...settings,shareGoals};
+}
 export function parseGoalSettings(fields){
  const value=k=>String(fields[k]??'').trim();
  const settings={steps:Number(value('steps')),workoutMinutes:Number(value('workoutMinutes')),diet:value('diet'),sleepHours:Number(value('sleepHours')),waterOz:value('waterOz')===''?null:Number(value('waterOz'))};
@@ -184,3 +199,4 @@ export function updateViewportMode(root,appVisible,page,resetScroll){
  }
  return locked;
 }
+

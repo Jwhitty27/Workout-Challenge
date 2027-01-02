@@ -283,13 +283,53 @@ test('changing targets does not change checkbox counts, valid calendar dates, or
  assert.equal(MAX_POINTS,35);
  assert.equal(CHALLENGE_MAX_POINTS,1825);
 });
-test('Firestore personal goals are a separate owner-only document with validated fields',()=>{
+test('Firestore goal documents permit only explicit active-member sharing and owner writes',()=>{
  const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
  const block=rules.match(/match \/goalSettings\/\{uid\} \{([\s\S]*?)\n  \}/);
  assert.ok(block);
- assert.match(block[1],/allow get: if owner\(uid\)/);
+ assert.match(block[1],/allow get: if owner\(uid\) \|\| \(member\(\)/);
+ assert.match(block[1],/resource\.data\.shareGoals == true/);
+ assert.match(block[1],/get\(\/databases\/\$\(database\)\/documents\/members\/\$\(uid\)\)\.data\.active == true/);
  assert.match(block[1],/allow list: if false/);
  assert.match(block[1],/allow create, update: if owner\(uid\) && validGoalSettings\(request.resource.data\)/);
- assert.match(rules,/d\.keys\(\)\.hasOnly\(\['steps','workoutMinutes','diet','sleepHours','waterOz'\]\)/);
+ assert.match(rules,/d\.keys\(\)\.hasOnly\(\['steps','workoutMinutes','diet','sleepHours','waterOz','shareGoals'\]\)/);
  assert.match(rules,/d\.diet\.size\(\) <= 120/);
+});
+
+
+import {readGoalPreferences,sharedGoalSettings,goalPreferenceRecord} from '../core.js';
+test('old and missing goal documents stay private while retaining existing targets',()=>{
+ const saved={...DEFAULT_GOAL_SETTINGS,steps:11111,diet:'Personal meal plan',waterOz:73};
+ assert.deepEqual(readGoalPreferences(saved),{settings:saved,shareGoals:false});
+ assert.deepEqual(readGoalPreferences(null),{settings:DEFAULT_GOAL_SETTINGS,shareGoals:false});
+ assert.equal(sharedGoalSettings(saved),null);
+ assert.equal(sharedGoalSettings(null),null);
+ assert.equal(sharedGoalSettings({...saved,shareGoals:false}),null);
+});
+test('sharing requires explicit boolean consent and valid complete targets',()=>{
+ const saved={...DEFAULT_GOAL_SETTINGS,steps:12000,waterOz:65};
+ const shared=goalPreferenceRecord(saved,true);
+ assert.deepEqual(readGoalPreferences(shared),{settings:saved,shareGoals:true});
+ assert.deepEqual(sharedGoalSettings(shared),saved);
+ assert.equal(sharedGoalSettings({...shared,shareGoals:'true'}),null);
+ assert.equal(sharedGoalSettings({...shared,steps:0}),null);
+ assert.equal(sharedGoalSettings({shareGoals:true}),null);
+ assert.equal(goalPreferenceRecord(saved,'true'),null);
+ assert.equal(goalPreferenceRecord({...saved,other:'private'},true),null);
+ assert.deepEqual(goalPreferenceRecord(saved,false),{...saved,shareGoals:false});
+ assert.equal(sharedGoalSettings(goalPreferenceRecord(saved,false)),null);
+});
+test('both leaderboards open the same profile modal and never list goal documents',()=>{
+ const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const cloud=readFileSync(new URL('../cloud.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(app,/competitorButton\('podium-card/);
+ assert.match(app,/competitorButton\('rank-row',/);
+ assert.match(app,/competitorButton\('rank-row alltime-row',/);
+ assert.match(html,/id="competitor-profile" aria-labelledby="competitor-name"/);
+ assert.match(html,/id="share-goals" type="checkbox"/);
+ assert.doesNotMatch(html,/id="share-goals"[^>]*checked/);
+ assert.match(cloud,/competitorGoals:\(uid,handler,error\)=>onSnapshot\(goalRef\(uid\)/);
+ assert.doesNotMatch(cloud,/collection\(db,'goalSettings'\)/);
+ assert.match(cloud,/s\.metadata\.fromCache\|\|s\.metadata\.hasPendingWrites\?null/);
 });

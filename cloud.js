@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,reload,getIdToken,updateProfile} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,collectionGroup,doc,getDocFromServer,getDocsFromServer,onSnapshot,runTransaction,setDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {blankWeek,upgradeChecks,canCheckIn,challengeScore,eligibleChallengePoints,sumChallengeScores,FIRST_CHALLENGE_WEEK,LAST_CHALLENGE_WEEK,CHALLENGE_YEAR,validGoalSettings} from './core.js?v=0.4.6';
+import {blankWeek,upgradeChecks,canCheckIn,challengeScore,eligibleChallengePoints,sumChallengeScores,FIRST_CHALLENGE_WEEK,LAST_CHALLENGE_WEEK,CHALLENGE_YEAR,goalPreferenceRecord} from './core.js?v=0.4.7';
 
 export function connect(config){
  const auth=getAuth(initializeApp(config)),db=getFirestore(auth.app);
@@ -56,13 +56,18 @@ export function connect(config){
    });
   },
   profiles:(handler,error)=>onSnapshot(collection(db,'profiles'),s=>handler(s.docs.map(d=>({id:d.id,...d.data()}))),error),
-  // Personal targets are separate from the competitor-visible profile document.
+  // Single-document reads are authorized by the owner or explicit sharing consent.
   goals:(uid,handler,error)=>onSnapshot(goalRef(uid),{includeMetadataChanges:true},s=>{
    if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)handler(s.exists()?s.data():null);
   },error),
-  async saveGoals(settings){
-   if(!validGoalSettings(settings))throw Error('Invalid personal goals.');
-   const uid=me().uid;await setDoc(goalRef(uid),settings);
+  competitorGoals:(uid,handler,error)=>onSnapshot(goalRef(uid),{includeMetadataChanges:true},s=>{
+   // Never display a cached or locally pending version of another user's goals.
+   handler(s.metadata.fromCache||s.metadata.hasPendingWrites?null:s.exists()?s.data():null, s.metadata.fromCache||s.metadata.hasPendingWrites);
+  },error),
+  async saveGoals(settings,shareGoals){
+   const data=goalPreferenceRecord(settings,shareGoals);
+   if(!data)throw Error('Invalid personal goals.');
+   const uid=me().uid;await setDoc(goalRef(uid),data);
   },
   scores:(week,handler,error)=>onSnapshot(collection(db,'weeks',week,'scores'),s=>handler(Object.fromEntries(s.docs.map(d=>[d.id,eligibleChallengePoints(week,d.data())]).filter(([,value])=>value!==null))),error),
   allScores:(handler,error)=>onSnapshot(collectionGroup(db,'scores'),{includeMetadataChanges:true},s=>{
@@ -102,3 +107,4 @@ export function connect(config){
   async saveProfile(name,avatar){const u=me();await setDoc(profileRef(u.uid),{name,avatar},{merge:true});}
  };
 }
+

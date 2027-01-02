@@ -10,8 +10,8 @@
 <title>Workout Challenge</title>
 <link rel="icon" href="icons/challenge-v042-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/challenge-v042-180.png" sizes="180x180">
-<link rel="manifest" href="manifest.webmanifest?v=0.4.6">
-<link rel="stylesheet" href="style.css?v=0.4.6">
+<link rel="manifest" href="manifest.webmanifest?v=0.4.7">
+<link rel="stylesheet" href="style.css?v=0.4.7">
 </head>
 <body>
 <main>
@@ -63,11 +63,11 @@
     </div>
   </section>
 </div>
-<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.4.6</span></footer>
+<footer><span id="footer-note">Friends-only challenge · Honor system</span><span id="version">v0.4.7</span></footer>
 </main>
 <dialog id="settings"><div class="dialog-heading"><h2>Settings</h2><button class="text-button" id="close-settings" type="button">Close</button></div><form id="profile-form"><div class="profile-preview" id="profile-preview"></div><label>Full name<input id="display-name" maxlength="80" required autocomplete="name"></label><label>Profile picture<input id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="remove-avatar" class="text-button" type="button">Remove picture</button><p class="muted">Your first name and picture appear on the leaderboards. A last initial is added if another competitor has the same first name.</p><button class="primary" id="profile-save" type="submit">Save profile</button><p id="profile-status" role="status" aria-live="polite"></p></form>
 <form id="goals-form">
-  <div><h3>Daily goals</h3><p class="muted">Customize your own targets. Each completed goal is still worth one point. Your targets are private.</p></div>
+  <div><h3>Daily goals</h3><p class="muted">Customize your own targets. Each completed goal is still worth one point.</p></div>
   <fieldset id="goal-controls" class="goal-settings-grid" disabled>
     <legend class="sr-only">Personal daily targets</legend>
     <label>Steps per day<input id="goal-steps" type="number" inputmode="numeric" min="1" max="1000000" step="1" required></label>
@@ -75,12 +75,25 @@
     <label class="wide">Diet goal<input id="goal-diet" type="text" maxlength="120" required placeholder="Your personal diet goal"></label>
     <label>Sleep hours<input id="goal-sleep" type="number" inputmode="decimal" min="0.1" max="24" step="any" required></label>
     <label>Water (fl oz)<input id="goal-water" type="number" inputmode="decimal" min="0.1" max="1000" step="any" placeholder="Your target"></label>
+    <label class="wide goal-sharing"><input id="share-goals" type="checkbox"><span><strong>Share my goals with competitors</strong><small>Allow active challenge members to see all five targets, including your diet description, when they open your profile. Off by default.</small></span></label>
   </fieldset>
   <p class="muted">Leave water blank to use a self-defined water goal. Changing targets does not change your recorded points.</p>
   <div class="goal-settings-actions"><button class="primary" id="goal-save" type="submit" disabled>Save goals</button><button class="secondary" id="goal-reset" type="button" disabled>Reset defaults</button></div>
   <p id="goal-status" role="status" aria-live="polite"></p>
 </form>
 <section class="settings-account" aria-label="Account"><p id="account-email"></p><button class="secondary" id="account-reset" type="button">Reset password</button><button class="text-button" id="sign-out" type="button">Sign out</button><section id="organizer-panel" hidden><hr><h3>Organizer</h3><p class="muted">Share your invitation code to let verified friends join. Rotating the code does not remove existing competitors.</p><div class="invite-code-display"><code id="organizer-code">Not generated</code><button type="button" class="secondary" id="copy-code" disabled>Copy</button></div><button type="button" class="primary" id="rotate-code">Generate invitation code</button><p id="organizer-status" role="status" aria-live="polite"></p><div class="organizer-heading"><h3>Competitors</h3><button type="button" class="secondary" id="refresh-members">Refresh</button></div><div id="member-list"></div></section></section></dialog>
+<dialog id="competitor-profile" aria-labelledby="competitor-name">
+  <div class="dialog-heading competitor-heading"><div class="competitor-identity"><div id="competitor-avatar"></div><div><h2 id="competitor-name"></h2><p id="competitor-self" class="muted" hidden>Your profile</p></div></div><button id="close-competitor" class="text-button" type="button" autofocus>Close</button></div>
+  <div class="competitor-totals">
+    <div><span class="muted">Weekly points</span><strong id="competitor-weekly">—</strong><small id="competitor-week-label"></small></div>
+    <div><span class="muted">All-time points</span><strong id="competitor-alltime">—</strong><small>2027 challenge</small></div>
+  </div>
+  <h3>Daily goals</h3>
+  <p id="competitor-goal-status" class="muted" role="status" aria-live="polite"></p>
+  <div id="competitor-goals" class="competitor-goals"></div>
+  <p id="competitor-goal-note" class="muted" hidden>Current targets · Check-ins remain on the honor system.</p>
+</dialog>
 <noscript>Enable JavaScript to use the challenge.</noscript>
-<script type="module" src="app.js?v=0.4.6"></script>
+<script type="module" src="app.js?v=0.4.7"></script>
 </body></html>
+
