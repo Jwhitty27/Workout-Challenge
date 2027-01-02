@@ -1,11 +1,12 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,reload,getIdToken,updateProfile} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,collectionGroup,doc,getDocFromServer,getDocsFromServer,onSnapshot,runTransaction,setDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {blankWeek,upgradeChecks,canCheckIn,challengeScore,eligibleChallengePoints,sumChallengeScores,FIRST_CHALLENGE_WEEK,LAST_CHALLENGE_WEEK,CHALLENGE_YEAR} from './core.js?v=0.4.5';
+import {blankWeek,upgradeChecks,canCheckIn,challengeScore,eligibleChallengePoints,sumChallengeScores,FIRST_CHALLENGE_WEEK,LAST_CHALLENGE_WEEK,CHALLENGE_YEAR,validGoalSettings} from './core.js?v=0.4.6';
 
 export function connect(config){
  const auth=getAuth(initializeApp(config)),db=getFirestore(auth.app);
  const profileRef=uid=>doc(db,'profiles',uid);
+ const goalRef=uid=>doc(db,'goalSettings',uid);
  const memberRef=uid=>doc(db,'members',uid),adminRef=email=>doc(db,'admins',email),codeRef=doc(db,'challenge','config');
  const recordRef=(week,uid)=>doc(db,'weeks',week,'entries',uid);
  const scoreRef=(week,uid)=>doc(db,'weeks',week,'scores',uid);
@@ -55,6 +56,14 @@ export function connect(config){
    });
   },
   profiles:(handler,error)=>onSnapshot(collection(db,'profiles'),s=>handler(s.docs.map(d=>({id:d.id,...d.data()}))),error),
+  // Personal targets are separate from the competitor-visible profile document.
+  goals:(uid,handler,error)=>onSnapshot(goalRef(uid),{includeMetadataChanges:true},s=>{
+   if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)handler(s.exists()?s.data():null);
+  },error),
+  async saveGoals(settings){
+   if(!validGoalSettings(settings))throw Error('Invalid personal goals.');
+   const uid=me().uid;await setDoc(goalRef(uid),settings);
+  },
   scores:(week,handler,error)=>onSnapshot(collection(db,'weeks',week,'scores'),s=>handler(Object.fromEntries(s.docs.map(d=>[d.id,eligibleChallengePoints(week,d.data())]).filter(([,value])=>value!==null))),error),
   allScores:(handler,error)=>onSnapshot(collectionGroup(db,'scores'),{includeMetadataChanges:true},s=>{
    const records=s.docs.map(d=>{const path=d.ref.path.split('/');return path.length===4&&path[0]==='weeks'&&path[2]==='scores'?{week:path[1],uid:d.id,...d.data()}:null}).filter(Boolean);

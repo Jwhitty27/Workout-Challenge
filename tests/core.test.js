@@ -242,3 +242,54 @@ test('Firestore allowed Monday keys exactly match all 53 challenge weeks',()=>{
  assert.match(rules,/frozenOutsideDates\(week,uid,request.resource.data.checks\)/);
  assert.match(rules,/d.season == 2027/);
 });
+
+import {DEFAULT_GOAL_SETTINGS,GOAL_LABELS,validGoalSettings,normalizeGoalSettings,parseGoalSettings,goalDescriptions} from '../core.js';
+test('existing and new accounts default to the original five targets without a prescribed water amount',()=>{
+ const defaults=normalizeGoalSettings(null);
+ assert.deepEqual(defaults,{steps:10000,workoutMinutes:40,diet:'Follow your personal diet',sleepHours:7,waterOz:null});
+ assert.deepEqual(goalDescriptions(defaults),['10,000 steps','40 minutes','Follow your personal diet','At least 7 hours','Meet your water goal']);
+ defaults.steps=1;assert.equal(DEFAULT_GOAL_SETTINGS.steps,10000);
+ assert.deepEqual(GOAL_LABELS,['Steps','Workout','Diet','Sleep','Water']);
+});
+test('custom numeric goals and diet description parse and format independently per profile',()=>{
+ const a=parseGoalSettings({steps:'12500',workoutMinutes:'55',diet:'  Follow my meal plan  ',sleepHours:'7.5',waterOz:'64.5'});
+ const b=parseGoalSettings({steps:'8000',workoutMinutes:'35',diet:'My own diet goal',sleepHours:'8',waterOz:''});
+ assert.deepEqual(a,{steps:12500,workoutMinutes:55,diet:'Follow my meal plan',sleepHours:7.5,waterOz:64.5});
+ assert.deepEqual(goalDescriptions(a),['12,500 steps','55 minutes','Follow my meal plan','At least 7.5 hours','64.5 fl oz']);
+ assert.deepEqual(goalDescriptions(b),['8,000 steps','35 minutes','My own diet goal','At least 8 hours','Meet your water goal']);
+ assert.deepEqual(normalizeGoalSettings(a),a);
+});
+test('malformed, negative, zero, oversized and nonfinite targets are rejected',()=>{
+ const base={...DEFAULT_GOAL_SETTINGS,waterOz:64};
+ for(const invalid of [{steps:0},{steps:1.5},{steps:1000001},{workoutMinutes:-1},{workoutMinutes:1441},{sleepHours:0},{sleepHours:25},{sleepHours:NaN},{waterOz:0},{waterOz:Infinity},{waterOz:-1},{diet:'  '},{diet:'a'.repeat(121)},{extra:true},{steps:'10000'}]){
+  assert.equal(validGoalSettings({...base,...invalid}),false);
+ }
+ assert.equal(parseGoalSettings({...base,steps:''}),null);
+ assert.equal(parseGoalSettings({...base,steps:'not a number'}),null);
+ assert.equal(parseGoalSettings({...base,diet:'  '}),null);
+ assert.deepEqual(normalizeGoalSettings({steps:0}),DEFAULT_GOAL_SETTINGS);
+ assert.equal(validGoalSettings({...base,waterOz:null}),true);
+ assert.equal(validGoalSettings(base),true);
+});
+test('changing targets does not change checkbox counts, valid calendar dates, or score caps',()=>{
+ const checks=blankWeek();
+ checks[20]=checks[21]=checks[24]=true;
+ const previous=challengeScore(FIRST_CHALLENGE_WEEK,checks);
+ const settings=parseGoalSettings({steps:'12000',workoutMinutes:'45',diet:'My diet',sleepHours:'8',waterOz:'80'});
+ assert.equal(goalDescriptions(settings).length,GOALS_PER_DAY);
+ assert.equal(points(checks),3);
+ assert.deepEqual(challengeScore(FIRST_CHALLENGE_WEEK,checks),previous);
+ assert.equal(challengeWeekMax(FIRST_CHALLENGE_WEEK),15);
+ assert.equal(MAX_POINTS,35);
+ assert.equal(CHALLENGE_MAX_POINTS,1825);
+});
+test('Firestore personal goals are a separate owner-only document with validated fields',()=>{
+ const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
+ const block=rules.match(/match \/goalSettings\/\{uid\} \{([\s\S]*?)\n  \}/);
+ assert.ok(block);
+ assert.match(block[1],/allow get: if owner\(uid\)/);
+ assert.match(block[1],/allow list: if false/);
+ assert.match(block[1],/allow create, update: if owner\(uid\) && validGoalSettings\(request.resource.data\)/);
+ assert.match(rules,/d\.keys\(\)\.hasOnly\(\['steps','workoutMinutes','diet','sleepHours','waterOz'\]\)/);
+ assert.match(rules,/d\.diet\.size\(\) <= 120/);
+});

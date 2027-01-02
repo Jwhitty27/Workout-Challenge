@@ -7,6 +7,33 @@ export const CHALLENGE_YEAR=2027;
 export const CHALLENGE_START='2027-01-01';
 export const CHALLENGE_END='2027-12-31';
 export const CHALLENGE_MAX_POINTS=365*GOALS_PER_DAY;
+// Targets are personal preferences, not prescribed activity, food, or water advice.
+// Keep the five checkbox positions and scoring independent of these descriptions.
+export const DEFAULT_GOAL_SETTINGS=Object.freeze({steps:10000,workoutMinutes:40,diet:'Follow your personal diet',sleepHours:7,waterOz:null});
+export const GOAL_LABELS=Object.freeze(['Steps','Workout','Diet','Sleep','Water']);
+const goalKeys=Object.keys(DEFAULT_GOAL_SETTINGS);
+const inRange=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+export function validGoalSettings(d){
+ return !!d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).length===goalKeys.length&&goalKeys.every(k=>Object.hasOwn(d,k))&&
+  Number.isInteger(d.steps)&&inRange(d.steps,1,1000000)&&
+  Number.isInteger(d.workoutMinutes)&&inRange(d.workoutMinutes,1,1440)&&
+  typeof d.diet==='string'&&d.diet.trim().length>0&&d.diet.length<=120&&
+  inRange(d.sleepHours,0.1,24)&&(d.waterOz===null||inRange(d.waterOz,0.1,1000));
+}
+export function normalizeGoalSettings(data){
+ return validGoalSettings(data)?{...data}:{...DEFAULT_GOAL_SETTINGS};
+}
+export function parseGoalSettings(fields){
+ const value=k=>String(fields[k]??'').trim();
+ const settings={steps:Number(value('steps')),workoutMinutes:Number(value('workoutMinutes')),diet:value('diet'),sleepHours:Number(value('sleepHours')),waterOz:value('waterOz')===''?null:Number(value('waterOz'))};
+ return validGoalSettings(settings)?settings:null;
+}
+export function goalDescriptions(settings){
+ const {steps,workoutMinutes,diet,sleepHours,waterOz}=normalizeGoalSettings(settings);
+ const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:8});
+ return [fmt(steps)+' steps',fmt(workoutMinutes)+' '+(workoutMinutes===1?'minute':'minutes'),diet,
+  'At least '+fmt(sleepHours)+' '+(sleepHours===1?'hour':'hours'),waterOz===null?'Meet your water goal':fmt(waterOz)+' fl oz'];
+}
 export const blankWeek=()=>Array(MAX_POINTS).fill(false);
 export const points=checks=>Array.isArray(checks)?checks.filter(v=>v===true).length:0;
 export function dateKey(date=new Date()){
