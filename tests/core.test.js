@@ -242,3 +242,94 @@ test('Firestore allowed Monday keys exactly match all 53 challenge weeks',()=>{
  assert.match(rules,/frozenOutsideDates\(week,uid,request.resource.data.checks\)/);
  assert.match(rules,/d.season == 2027/);
 });
+
+import {DEFAULT_GOAL_SETTINGS,GOAL_LABELS,validGoalSettings,normalizeGoalSettings,parseGoalSettings,goalDescriptions} from '../core.js';
+test('existing and new accounts default to the original five targets without a prescribed water amount',()=>{
+ const defaults=normalizeGoalSettings(null);
+ assert.deepEqual(defaults,{steps:10000,workoutMinutes:40,diet:'Follow your personal diet',sleepHours:7,waterOz:null});
+ assert.deepEqual(goalDescriptions(defaults),['10,000 steps','40 minutes','Follow your personal diet','At least 7 hours','Meet your water goal']);
+ defaults.steps=1;assert.equal(DEFAULT_GOAL_SETTINGS.steps,10000);
+ assert.deepEqual(GOAL_LABELS,['Steps','Workout','Diet','Sleep','Water']);
+});
+test('custom numeric goals and diet description parse and format independently per profile',()=>{
+ const a=parseGoalSettings({steps:'12500',workoutMinutes:'55',diet:'  Follow my meal plan  ',sleepHours:'7.5',waterOz:'64.5'});
+ const b=parseGoalSettings({steps:'8000',workoutMinutes:'35',diet:'My own diet goal',sleepHours:'8',waterOz:''});
+ assert.deepEqual(a,{steps:12500,workoutMinutes:55,diet:'Follow my meal plan',sleepHours:7.5,waterOz:64.5});
+ assert.deepEqual(goalDescriptions(a),['12,500 steps','55 minutes','Follow my meal plan','At least 7.5 hours','64.5 fl oz']);
+ assert.deepEqual(goalDescriptions(b),['8,000 steps','35 minutes','My own diet goal','At least 8 hours','Meet your water goal']);
+ assert.deepEqual(normalizeGoalSettings(a),a);
+});
+test('malformed, negative, zero, oversized and nonfinite targets are rejected',()=>{
+ const base={...DEFAULT_GOAL_SETTINGS,waterOz:64};
+ for(const invalid of [{steps:0},{steps:1.5},{steps:1000001},{workoutMinutes:-1},{workoutMinutes:1441},{sleepHours:0},{sleepHours:25},{sleepHours:NaN},{waterOz:0},{waterOz:Infinity},{waterOz:-1},{diet:'  '},{diet:'a'.repeat(121)},{extra:true},{steps:'10000'}]){
+  assert.equal(validGoalSettings({...base,...invalid}),false);
+ }
+ assert.equal(parseGoalSettings({...base,steps:''}),null);
+ assert.equal(parseGoalSettings({...base,steps:'not a number'}),null);
+ assert.equal(parseGoalSettings({...base,diet:'  '}),null);
+ assert.deepEqual(normalizeGoalSettings({steps:0}),DEFAULT_GOAL_SETTINGS);
+ assert.equal(validGoalSettings({...base,waterOz:null}),true);
+ assert.equal(validGoalSettings(base),true);
+});
+test('changing targets does not change checkbox counts, valid calendar dates, or score caps',()=>{
+ const checks=blankWeek();
+ checks[20]=checks[21]=checks[24]=true;
+ const previous=challengeScore(FIRST_CHALLENGE_WEEK,checks);
+ const settings=parseGoalSettings({steps:'12000',workoutMinutes:'45',diet:'My diet',sleepHours:'8',waterOz:'80'});
+ assert.equal(goalDescriptions(settings).length,GOALS_PER_DAY);
+ assert.equal(points(checks),3);
+ assert.deepEqual(challengeScore(FIRST_CHALLENGE_WEEK,checks),previous);
+ assert.equal(challengeWeekMax(FIRST_CHALLENGE_WEEK),15);
+ assert.equal(MAX_POINTS,35);
+ assert.equal(CHALLENGE_MAX_POINTS,1825);
+});
+test('Firestore goal documents permit only explicit active-member sharing and owner writes',()=>{
+ const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
+ const block=rules.match(/match \/goalSettings\/\{uid\} \{([\s\S]*?)\n  \}/);
+ assert.ok(block);
+ assert.match(block[1],/allow get: if owner\(uid\) \|\| \(member\(\)/);
+ assert.match(block[1],/resource\.data\.shareGoals == true/);
+ assert.match(block[1],/get\(\/databases\/\$\(database\)\/documents\/members\/\$\(uid\)\)\.data\.active == true/);
+ assert.match(block[1],/allow list: if false/);
+ assert.match(block[1],/allow create, update: if owner\(uid\) && validGoalSettings\(request.resource.data\)/);
+ assert.match(rules,/d\.keys\(\)\.hasOnly\(\['steps','workoutMinutes','diet','sleepHours','waterOz','shareGoals'\]\)/);
+ assert.match(rules,/d\.diet\.size\(\) <= 120/);
+});
+
+
+import {readGoalPreferences,sharedGoalSettings,goalPreferenceRecord} from '../core.js';
+test('old and missing goal documents stay private while retaining existing targets',()=>{
+ const saved={...DEFAULT_GOAL_SETTINGS,steps:11111,diet:'Personal meal plan',waterOz:73};
+ assert.deepEqual(readGoalPreferences(saved),{settings:saved,shareGoals:false});
+ assert.deepEqual(readGoalPreferences(null),{settings:DEFAULT_GOAL_SETTINGS,shareGoals:false});
+ assert.equal(sharedGoalSettings(saved),null);
+ assert.equal(sharedGoalSettings(null),null);
+ assert.equal(sharedGoalSettings({...saved,shareGoals:false}),null);
+});
+test('sharing requires explicit boolean consent and valid complete targets',()=>{
+ const saved={...DEFAULT_GOAL_SETTINGS,steps:12000,waterOz:65};
+ const shared=goalPreferenceRecord(saved,true);
+ assert.deepEqual(readGoalPreferences(shared),{settings:saved,shareGoals:true});
+ assert.deepEqual(sharedGoalSettings(shared),saved);
+ assert.equal(sharedGoalSettings({...shared,shareGoals:'true'}),null);
+ assert.equal(sharedGoalSettings({...shared,steps:0}),null);
+ assert.equal(sharedGoalSettings({shareGoals:true}),null);
+ assert.equal(goalPreferenceRecord(saved,'true'),null);
+ assert.equal(goalPreferenceRecord({...saved,other:'private'},true),null);
+ assert.deepEqual(goalPreferenceRecord(saved,false),{...saved,shareGoals:false});
+ assert.equal(sharedGoalSettings(goalPreferenceRecord(saved,false)),null);
+});
+test('both leaderboards open the same profile modal and never list goal documents',()=>{
+ const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const cloud=readFileSync(new URL('../cloud.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(app,/competitorButton\('podium-card/);
+ assert.match(app,/competitorButton\('rank-row',/);
+ assert.match(app,/competitorButton\('rank-row alltime-row',/);
+ assert.match(html,/id="competitor-profile" aria-labelledby="competitor-name"/);
+ assert.match(html,/id="share-goals" type="checkbox"/);
+ assert.doesNotMatch(html,/id="share-goals"[^>]*checked/);
+ assert.match(cloud,/competitorGoals:\(uid,handler,error\)=>onSnapshot\(goalRef\(uid\)/);
+ assert.doesNotMatch(cloud,/collection\(db,'goalSettings'\)/);
+ assert.match(cloud,/s\.metadata\.fromCache\|\|s\.metadata\.hasPendingWrites\?null/);
+});

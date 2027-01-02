@@ -56,6 +56,16 @@ service cloud.firestore {
      d.avatar is string && d.avatar.size() <= 100000 &&
      (d.avatar == '' || d.avatar.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
   }
+  function validGoalSettings(d) {
+   return d.keys().hasOnly(['steps','workoutMinutes','diet','sleepHours','waterOz','shareGoals']) &&
+    d.keys().hasAll(['steps','workoutMinutes','diet','sleepHours','waterOz']) &&
+    (!('shareGoals' in d) || d.shareGoals is bool) &&
+    d.steps is int && d.steps >= 1 && d.steps <= 1000000 &&
+    d.workoutMinutes is int && d.workoutMinutes >= 1 && d.workoutMinutes <= 1440 &&
+    d.diet is string && d.diet.size() >= 1 && d.diet.size() <= 120 &&
+    (d.sleepHours is int || d.sleepHours is float) && d.sleepHours >= 0.1 && d.sleepHours <= 24 &&
+    (d.waterOz == null || ((d.waterOz is int || d.waterOz is float) && d.waterOz >= 0.1 && d.waterOz <= 1000));
+  }
   function validEntry(d) {
    return d.keys().hasOnly(['checks']) && d.keys().hasAll(['checks']) &&
     d.checks is list && d.checks.size() == 35 && d.checks.hasOnly([true,false]);
@@ -125,6 +135,17 @@ service cloud.firestore {
        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
        getAfter(/databases/$(database)/documents/members/$(uid)).data.active == request.resource.data.active));
   }
+  // Individual goal documents are private unless their owner explicitly opts in.
+  // Only verified, active challenge members may read shared goals of active members.
+  // No collection listing or third-party writes, even by organizers.
+  match /goalSettings/{uid} {
+   allow get: if owner(uid) || (member() && resource != null &&
+     'shareGoals' in resource.data && resource.data.shareGoals == true &&
+     exists(/databases/$(database)/documents/members/$(uid)) &&
+     get(/databases/$(database)/documents/members/$(uid)).data.active == true);
+   allow list: if false;
+   allow create, update: if owner(uid) && validGoalSettings(request.resource.data);
+  }
   match /weeks/{week}/entries/{uid} {
    allow get: if owner(uid);
    allow list: if false;
@@ -147,3 +168,4 @@ service cloud.firestore {
   }
  }
 }
+

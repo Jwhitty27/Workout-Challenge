@@ -87,7 +87,7 @@ button:not(:disabled):active { transform: scale(.98); }
 .goal-row.locked { opacity: .58; cursor: not-allowed; }
 .goal-content { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .goal-title { font-size: 17px; color: #f5f7f3; line-height: 1.15; }
-.goal-target { font-size: 13px; color: var(--muted); line-height: 1.2; font-weight: 500; }
+.goal-target { font-size: 13px; color: var(--muted); line-height: 1.2; font-weight: 500; overflow-wrap: anywhere; }
 .goal-row.complete .goal-title { color: var(--accent); }
 .goal-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 32px; height: 32px; margin: 0; border: 2px solid #758276; border-radius: 9px; display: grid; place-content: center; background: transparent; flex-shrink: 0; cursor: pointer; }
 .goal-row input[type="checkbox"]:checked { border-color: var(--accent); background: var(--accent); }
@@ -136,7 +136,18 @@ input::file-selector-button { background: #354332; border: 1px solid #52624b; co
 dialog { width: min(93vw, 490px); max-height: 85dvh; margin: auto; background: #181c19; color: #f4f6f2; border: 1px solid #3f4a40; border-radius: 20px; padding: 23px; overflow-y: auto; }
 dialog::backdrop { background: #050705be; backdrop-filter: blur(5px); }
 dialog form { margin: 0; }
-.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 2; background: var(--panel); padding-block: 4px; }
+#profile-form { margin-top: 12px; }
+#goals-form, .settings-account { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+#goals-form .muted { margin: 4px 0 0; }
+.goal-settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 0; margin: 0; border: 0; min-width: 0; }
+.goal-settings-grid label { min-width: 0; }
+.goal-settings-grid .wide { grid-column: 1 / -1; }
+.goal-settings-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.goal-settings-actions .secondary { font-size: 13px; }
+.settings-account { display: grid; gap: 10px; }
+#profile-status:empty, #goal-status:empty { display: none; }
+@media (max-width: 330px) { .goal-settings-grid, .goal-settings-actions { grid-template-columns: 1fr; } }
 .profile-preview { display: flex; justify-content: center; }
 .profile-preview .avatar { width: 80px; height: 80px; font-size: 28px; border-color: var(--accent); }
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 5px 0; }
@@ -341,4 +352,41 @@ html.checkin-active body {
  .checkin-active .goal-content { gap: 1px; }
  .checkin-active .day-checklist { gap: 3px; }
  .checkin-active footer { margin-top: 4px; }
+}
+
+
+/* Competitor profiles: the whole podium card or rank row is a native button. */
+.competitor-button { border: 0; padding: 0; color: inherit; background: transparent; border-radius: 9px; min-height: 0; }
+.competitor-button.rank-row { width: 100%; text-align: left; border-radius: 0; }
+.competitor-button:focus-visible { outline-offset: 3px; }
+@media (hover: hover) {
+ .competitor-button:hover .podium-name, .competitor-button:hover .name { color: var(--accent); }
+ .competitor-button.rank-row:hover { background: #252d25; }
+}
+.competitor-button:active .name, .competitor-button:active .podium-name { color: var(--accent); }
+#competitor-profile { width: min(93vw, 430px); }
+.competitor-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.competitor-identity > div { min-width: 0; }
+.competitor-identity .avatar { width: 60px; height: 60px; font-size: 22px; border-color: var(--accent); }
+#competitor-name { overflow-wrap: anywhere; }
+#competitor-self { margin-top: 3px; font-size: 12px; }
+.competitor-heading { margin-bottom: 12px; }
+.competitor-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 20px; }
+.competitor-totals > div { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 5px; }
+.competitor-totals strong { font-size: 25px; color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.competitor-totals small { color: var(--muted); font-size: 11px; line-height: 1.2; }
+.competitor-goals { display: grid; gap: 7px; margin-top: 12px; }
+.competitor-goal-row { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; display: grid; grid-template-columns: 65px minmax(0,1fr); gap: 10px; align-items: center; }
+.competitor-goal-label { color: var(--muted); font-size: 13px; font-weight: 700; }
+.competitor-goal-value { font-size: 14px; text-align: right; overflow-wrap: anywhere; line-height: 1.35; }
+#competitor-goal-status:empty, #competitor-goals:empty { display: none; }
+#competitor-goal-note { font-size: 12px; margin-top: 12px; }
+.goal-settings-grid .goal-sharing { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); cursor: pointer; }
+.goal-sharing input[type="checkbox"] { width: 22px; height: 22px; flex: 0 0 22px; margin: 0; accent-color: var(--accent); }
+.goal-sharing strong { display: block; color: #f4f6f2; font-size: 14px; }
+.goal-sharing small { display: block; font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 4px; }
+@media(max-width: 350px) {
+ #competitor-profile { padding: 16px; }
+ .competitor-totals > div { padding: 9px; }
+ .competitor-totals strong { font-size: 21px; }
 }
